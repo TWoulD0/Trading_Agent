@@ -1,0 +1,49 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-trader"
+version = "0.0.1"
+description = "Research project: RL trading AI for gold (XAU/USD). Offline research and XM demo only. No real money."
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+license = { text = "Proprietary" }
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.6",
+    "pytest>=8.0",
+]
+# Windows only. The package is imported only inside src/ai_trader/connectors/, inside functions.
+mt5 = [
+    "MetaTrader5>=5.0.45; platform_system == 'Windows'",
+]
+
+[project.scripts]
+ai-trader = "ai_trader.cli.main:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["datasets", "artifacts", "reports"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "BLE", "S110", "PL"]
+ignore = ["PLR2004", "PLR0913"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["PLR0915"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "live: manual, local, read-only MT5 check (never in CI)",
+    "torch: needs PyTorch",
+    "slow: takes a long time",
+]
