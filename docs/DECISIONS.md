@@ -2,6 +2,21 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-12 — M0 (local thread, Windows PC)
+
+### Decisions
+- **D-012 Local Python.** The project `.venv` uses the owner's existing Python 3.12.3 (64-bit, user install). System Python (3.13) was not changed. `MetaTrader5` 5.0.6231 installed from a cp312 wheel.
+- **D-013 Owner autonomy (repeat for local threads).** The owner said (2026-12-12): threads start and work without waiting for "start". Safety go-aheads in `CLAUDE.md` still apply.
+- **D-014 Environment report** lives in `docs/ENVIRONMENT_REPORT.md` (not `reports/`, which is git-ignored). It holds no account data.
+
+### Assumptions checked
+- A-001 checked: `python` on PATH is a real install (3.13.5), not the Store stub. The hook runs with it (stdlib only).
+- A-002 checked: `${CLAUDE_PROJECT_DIR}` in `args` works. The hook blocked a Write and a PowerShell call in this thread (see `docs/ENVIRONMENT_REPORT.md`).
+
+### Risks / known limits
+- R-004 The hook needs `python` on PATH. If the owner removes Python 3.13 or changes PATH, every checked tool call is blocked (fail closed) until fixed.
+- R-005 MT5 terminal version (5.0.0.5833) was read from the exe file only. Demo vs real account was not checked; that needs an approved read-only connection.
+
 ## 2026-12-12 — M0 (cloud thread)
 
 ### Decisions

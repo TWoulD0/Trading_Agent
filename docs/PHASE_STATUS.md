@@ -2,26 +2,24 @@
 
 **Current milestone: M0 — Setup and safety guard** (master plan §14). Read §0, 2, 3, 4, 5, 6.
 
-M0 status: **cloud part done, local part open.** M0 is not finished until the local checks below pass.
+M0 status: **all exit-gate items done (cloud, local Windows PC, CI). Waits for the owner's review and merge.**
 
 ## M0 exit gate
 
 | Gate item | Status | Evidence |
 |---|---|---|
-| `doctor --offline` works | Done (cloud, Linux, Python 3.12) | `python -m ai_trader doctor --offline` → `doctor --offline: OK` |
-| `ruff` and `pytest` pass locally | Done in cloud (Python 3.11 and 3.12). **Open on the Windows PC** | `ruff check .` → `All checks passed!`; `pytest -m "not live"` → `79 passed` |
+| `doctor --offline` works | Done (cloud Linux 3.12; Windows PC 3.12.3) | `python -m ai_trader doctor --offline` → `doctor --offline: OK` |
+| `ruff` and `pytest` pass locally | Done (cloud 3.11 + 3.12; Windows PC 3.12.3) | `ruff check .` → `All checks passed!`; `pytest -m "not live"` → `79 passed`; `pytest tests/safety` → `34 passed` |
 | `ruff` and `pytest` pass in CI | Done | PR #1: all 4 jobs green (Ubuntu + Windows, Python 3.11 + 3.12) |
 | A unit test proves the scanner catches a fake forbidden call | Done | `tests/safety/test_scanner_catches.py` |
-| Hook shown blocking a fake edit in a local thread | **Open: needs a local thread** | Script-level test only so far: `tests/unit/test_hook.py` |
-| Environment report (Python, packages, MT5 terminal version if checked) | **Open: needs a local thread** | Cloud report only (no MT5) |
+| Hook shown blocking a fake edit in a local thread | Done (2026-12-12, Windows PC) | `docs/ENVIRONMENT_REPORT.md`, section "Hook evidence": a Write and a PowerShell call were blocked; the file was never created |
+| Environment report (Python, packages, MT5 terminal version if checked) | Done | `docs/ENVIRONMENT_REPORT.md` (MT5 terminal 5.0.0.5833 from file version info; no connection) |
 | No order capability | Done | `tests/safety/test_repo_is_clean.py` scans the repo; `src/ai_trader/execution/` does not exist |
 
-## Open M0 work (local thread on the Windows PC)
+## Still open in M0
 
-1. Create `.venv` with Python 3.11 or 3.12 (64-bit), `pip install -e ".[dev,mt5]"`.
-2. Run `ruff check .`, `pytest -m "not live"`, `python -m ai_trader doctor --offline`. Paste results here.
-3. Show the hook blocking a fake edit in a real local Claude Code thread (for example, ask Claude to write a fake forbidden call into a scratch `.py` file and show the block message). Delete nothing; the scratch file is never created.
-4. Optional, owner approves the run first: read-only `mt5-info` with redaction (not built yet).
+1. Owner review and merge.
+2. Optional, owner approves the run first: read-only `mt5-info` with redaction (not built yet; could also move to M1).
 
 ## Not started
 
