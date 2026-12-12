@@ -10,7 +10,7 @@ M0 status: **cloud part done, local part open.** M0 is not finished until the lo
 |---|---|---|
 | `doctor --offline` works | Done (cloud, Linux, Python 3.12) | `python -m ai_trader doctor --offline` → `doctor --offline: OK` |
 | `ruff` and `pytest` pass locally | Done in cloud (Python 3.11 and 3.12). **Open on the Windows PC** | `ruff check .` → `All checks passed!`; `pytest -m "not live"` → `79 passed` |
-| `ruff` and `pytest` pass in CI | Open: waits for the first CI run on the M0 PR | `.github/workflows/ci.yml` (Ubuntu + Windows, Python 3.11 + 3.12) |
+| `ruff` and `pytest` pass in CI | Done | PR #1: all 4 jobs green (Ubuntu + Windows, Python 3.11 + 3.12) |
 | A unit test proves the scanner catches a fake forbidden call | Done | `tests/safety/test_scanner_catches.py` |
 | Hook shown blocking a fake edit in a local thread | **Open: needs a local thread** | Script-level test only so far: `tests/unit/test_hook.py` |
 | Environment report (Python, packages, MT5 terminal version if checked) | **Open: needs a local thread** | Cloud report only (no MT5) |
