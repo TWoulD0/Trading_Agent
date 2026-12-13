@@ -2,6 +2,18 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-13 — M6 (cloud thread, results dashboard)
+
+### Decisions
+- **D-090 Static HTML, not Streamlit.** `python -m ai_trader dashboard` writes one file, `reports/dashboard/index.html`. No new package, no server, no port, no JavaScript (a Content-Security-Policy blocks scripts and outside loads). The owner opens the file in a browser. Plan §14 M6 allows "Streamlit or static HTML"; static is smaller and safer.
+- **D-091 What it reads.** Only known report files, by name, under the reports folder: `benchmark_report.json` (M3), `ppo_report.json` (M4/M5), `selection.json`, `walk_forward*.json`, `final_report.json` (M5), and `trials.jsonl`, plus the `equity_validation.csv` next to a report. Other `.json`/`.md` files are listed by name only. Model bundles and the page itself are skipped. A file that cannot be read is listed, never hidden.
+- **D-092 Labels and the headline.** Every report is labeled SIMULATED, or DEMO ACCOUNT when its path is under `shadow/`, `demo/`, `m7/` or `m8/`. Runs under a `*fixture*` folder get a FIXTURE label and never set the headline. Headline ("Current answer"): the newest final report's verdict; else NO EDGE FOUND if the newest selection says so; else "Not decided yet"; else "No results yet".
+- **D-093 No secrets.** Before rendering, every value under a secret-like key (password, login, api key, token, secret, credential, account number/id, `account`, server) is replaced by `[hidden]`. Only chosen fields are shown (no configs, no bundle paths). All text is HTML-escaped.
+
+### Risks / known limits
+- R-039 The M5 report formats come from PR 6 (not merged when this was written). The tests use hand-made files in that format; if PR 6 changes its format, missing fields show as "n/a" (no crash).
+- R-040 The final report has no equity CSV (only an SVG), so the final test shows tables, no chart. External SVG files are not embedded on purpose.
+
 ## 2026-12-13 — M4 (cloud thread, first PPO agent: code)
 
 No MT5 connection, no real data, no training in the cloud. The sealed test was not used.

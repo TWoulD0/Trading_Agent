@@ -92,3 +92,17 @@ Walk-forward folds: 12. Trials logged: 11. Gold price on validation: +35.8%.
 
 Best active benchmark on validation: **trend** (Sharpe 0.51). No benchmark is stable across the walk-forward folds. See R-020–R-022.
 
+## M6 (optional): results dashboard — draft PR, cloud part done
+
+Built in parallel with M5 (owner asked, 2026-12-13). Command: `python -m ai_trader dashboard` (writes `reports/dashboard/index.html`; open it in a browser). Options: `--reports <folder>`, `--out <file>`. D-090–D-093.
+
+| Gate item (plan §14 M6) | Status | Evidence |
+|---|---|---|
+| Shows the stored reports | Done (cloud) | `tests/regression/test_dashboard_real_reports.py` (real M3/M4 report code), `tests/unit/test_dashboard.py` (M5 formats) |
+| Labels simulated and demo results | Done (cloud) | `test_every_report_is_labeled_and_demo_and_fixture_marked` |
+| No secrets | Done (cloud) | `test_no_secrets_on_the_page`, `test_redact_is_recursive` |
+| No order buttons | Done (cloud) | `test_page_has_no_buttons_forms_scripts_links_or_order_code` (also runs the safety scanner on the page) |
+| Works without MT5 | Done (cloud) | `test_works_without_mt5` (MT5 import blocked) |
+| Local, 127.0.0.1 only | Done by design | a static file, no server and no network |
+| Look at it on real reports | Open (PC) | run the command on the PC |
+
