@@ -1,8 +1,7 @@
 # Research protocol
 
-**Status: DRAFT (M3, 2026-12-13). Not frozen yet.**
-It becomes frozen when the owner approves it. The approval and its date go in
-`docs/DECISIONS.md`. After that, nothing here changes before M4 ends except by a new
+**Status: FROZEN (owner approval 2026-12-13 02:00 UTC, D-050).**
+The approval is recorded in `docs/DECISIONS.md`. From now on, nothing here changes before M4 ends except by a new
 owner decision, and the gates (§8) never change after M4 starts (plan §11.4).
 
 This file is the rule book for every result from M4 on. It is written **before** any
@@ -45,7 +44,7 @@ AI training, so "good" is defined before we see results.
 - Rows with a missing input after the warm-up are invalid: the policy keeps its current
   position there (fail closed).
 
-## 4. SMC definitions (for the owner's review)
+## 4. SMC definitions (approved by the owner, D-050)
 
 Swing width *k* = 3. Prices are bid. Code: `src/ai_trader/features/smc.py`.
 
@@ -81,7 +80,7 @@ stop, D-033/D-034). Code: `src/ai_trader/benchmarks/`.
 | 6 | SMC rules | sweep window 6 bars; max hold 24 or 48 bars |
 | 7 | Gradient boosting | triple barrier ±2 ATR, 24 bars; threshold 0.55 or 0.60 |
 
-**SMC rule benchmark (for the owner's review).** LONG when all three are true at the
+**SMC rule benchmark (approved by the owner, D-050).** LONG when all three are true at the
 close of a bar: (1) the H4 structure is up; (2) a bullish sweep happened on H1 in the
 last 6 bars; (3) a new bullish FVG formed on this bar. Exit when the close goes below the
 lowest low since the sweep, or the H1 structure turns down (CHoCH down), or after the
