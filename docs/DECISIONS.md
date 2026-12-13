@@ -2,6 +2,30 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-13 — M3 (cloud thread)
+
+### Decisions
+- **D-040 Where M3 lives.** `src/ai_trader/features/` (inputs, SMC, scaler), `src/ai_trader/benchmarks/` (plan §10 items 1–7), `src/ai_trader/evaluation/` (splits, runner, metrics, stress, gates, trials, report, chart). New command: `python -m ai_trader eval benchmarks [--fixture]`. No order code, no MT5.
+- **D-041 Inputs v1.** 65 inputs in the library, default list `V1_INPUTS` = 48 (market 18, context 8, time 7, SMC 15). Position and account inputs come from the simulator state and are added by the M4 environment. Version `m3-v1`; a list hash is saved with every report.
+- **D-042 Higher timeframes.** H4 and D1 are built from H1 bars on the clock "New York + 7 h" (a trading day ends at the 17:00 New York break; Sunday evening is Monday). Not from broker time, because XM's offset follows EU DST while the gold day follows New York. A higher bar is used only after its last H1 bar has closed. D1 trend uses EMA 10/20 days, H4 uses EMA 20/50 (shorter D1 spans keep the warm-up near 20 trading days).
+- **D-043 SMC rules.** Exact definitions in `docs/RESEARCH_PROTOCOL.md` §4 and `features/smc.py`: swing k = 3, strict on the left and "at least as high" on the right (first of equal tops), confirmed k bars later; BOS/CHoCH on closes; each level breaks once; FVG fill = touch of the far edge; sweeps only against unbroken levels. Order blocks not built (optional). **Waiting for the owner's review.**
+- **D-044 Splits.** Trading days, 60/20/20, embargo 10 trading days, the warm-up day is dropped. Walk-forward 756 / 126 / 126 trading days inside TRAIN + VALIDATION.
+- **D-045 Sealed test is locked.** The report code refuses any span that reaches the sealed test. Benchmarks are run on it only once, in M5, with the final candidate.
+- **D-046 Benchmark details.** Same simulator, 0.25% risk sizing and 3 × ATR stop for all. Buy-and-hold buys again after a stop. Rule exits (SMC "stop beyond the swing") are decided at a bar close and filled at the next open; the simulator's emergency stop stays on. Each run ends flat. Rows with a missing input keep the position. Tuning grids are fixed in `benchmarks/registry.py`; each tuned variant of benchmarks 4–7 is one trial; the controls (flat, random, buy-and-hold) are not trials.
+- **D-047 Gradient boosting.** scikit-learn `HistGradientBoostingClassifier` (new runtime dependency `scikit-learn>=1.4`, about 120 MB with SciPy; small enough, no approval needed). Triple barrier ±2 ATR, 24 bars, both barriers in one bar = the bad case. Purge: train rows whose label reaches the embargo before the predicted span are dropped.
+- **D-048 Gates and budget (proposal).** Plan defaults G1–G9. Trial budget 300 for M4 + M5; G2 floor +0.1 per started 100 extra trials. G6 stress = spread × 1.5 + 10 points slippage. G3 compares with the simulated buy-and-hold (same risk rules). DSR uses the logged trial count and the variance of their per-day validation Sharpe. Numbers are in a `gate-thresholds` block in the protocol and a test checks the code matches. **Waiting for the owner's approval; the protocol is a draft until then.**
+- **D-049 Report chart.** A plain SVG (no plotting dependency) plus a CSV table of the same curves.
+
+### Assumptions
+- A-009 Session hours by UTC (Asia 00–08, London 07–16, New York 12–21) are good enough as inputs; they ignore DST on purpose.
+- A-010 The 10-day embargo is longer than any label horizon (24 bars ≈ 1 day). Inputs are causal, so lookback overlap does not leak.
+
+### Risks / known limits
+- R-016 The real-data benchmark report has not run yet (needs the local PC and the proven snapshot). Only the 10-week fixture and synthetic data were used in the cloud.
+- R-017 The sealed test (about autumn 2024 – December 2026) is a strong gold rally. Buy-and-hold will look good there; G2 compares only with active benchmarks, G3 uses walk-forward folds.
+- R-018 The SMC rule benchmark trades rarely (2 trades on the 10-week fixture). It may have too few trades on validation to judge.
+- R-019 Swing levels use the latest confirmed swing even if it is lower than an older one. Simple, but not every SMC style does this.
+
 ## 2026-12-13 — M2 (local thread, MT5 cross-check)
 
 Owner approved a read-only MT5 connection for this check (2026-12-13). Only `order_calc_profit` / `order_calc_margin` were called. No orders, no settings changed.
