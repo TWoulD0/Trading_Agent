@@ -7,7 +7,7 @@ M1: done and merged (PR #2, 2026-12-13). Still open from M1: the live tick offse
 M2: done and merged (PR #3, 2026-12-13).
 M3: done and merged (PR #4, 2026-12-13). Results below.
 
-M4 status: **code done; PPO pipeline tests pass on the PC (2026-12-13). Waiting for the owner to start the full 5-seed training run (about 70+ minutes):** `python -m ai_trader train ppo --symbol GOLD`. Then a thread writes the honest summary from `reports/m4/.../ppo_report.md`. Training success is not permission to trade. The sealed test stays locked until M5.
+M4 status: **all parts done (draft PR 5). Full 5-seed run on real data done on the PC (2026-12-13). Result: NO EDGE FOUND on validation for PPO v1.** Waiting for owner review and merge (the PR changes `CLAUDE.md`, so the owner merges it). The sealed test stays locked until M5. Training success is not permission to trade.
 
 ## M4 exit gate
 
@@ -21,16 +21,31 @@ M4 status: **code done; PPO pipeline tests pass on the PC (2026-12-13). Waiting 
 | Pipeline test (a): planted pattern is learned | Pass (PC, 56 s) | `tests/integration/test_ppo_pipeline.py::test_a_planted_pattern_is_learned` |
 | Pipeline test (b): random walk shows no edge | Pass (PC, 51 s) | `tests/integration/test_ppo_pipeline.py::test_b_random_walk_shows_no_edge_after_costs` |
 | Clean train/load/evaluate cycle | Pass (PC, 3 s; loaded bundle gives the same scores) | `tests/integration/test_ppo_pipeline.py::test_c_cli_train_save_load_evaluate_cycle` |
-| Real-data training, 5 seeds, validation report | Waiting: the owner starts it (about 70+ min) | — |
-| Honest summary | Not started | — |
+| Real-data training, 5 seeds, validation report | Done (PC, 2026-12-13, 23 min) | `reports/m4/20261213T001947Z/20261213T131433Z/ppo_report.{md,json}` (local only); table below; D-067 |
+| Honest summary | Done | Section below; D-067, R-028–R-031 |
+| Bundle reload gives the same scores (real data) | Done | `eval-agent` on seed 2: matches_saved_scores true |
 
-## M4 local steps (PC, in this order). Steps 1–4 done 2026-12-13: ruff clean, `pytest -m "not live"` 345 passed, 2 deselected (live), 0 skipped
+## M4 result: PPO v1 on VALIDATION (real data, after costs, 10,000 USD start)
 
-1. `pip install torch --index-url https://download.pytorch.org/whl/cpu` then `pip install -e ".[dev,mt5,rl]"` (owner OK'd, D-056).
-2. `ruff check .` and `pytest -m "not live"` (now includes the 3 PPO pipeline tests; they take minutes).
-3. Smoke run: `python -m ai_trader train ppo --fixture --seeds 0`.
-4. Speed check: `python -m ai_trader train ppo --symbol GOLD --seeds 0 --timesteps 200000` (measure steps per second, then estimate the full run).
-5. Full run (long, **the owner starts it**): `python -m ai_trader train ppo --symbol GOLD` (5 seeds × up to 2M steps). Report: `reports/m4/<snapshot>/<run>/ppo_report.md`.
+Run `20261213T131433Z`, commit `77474b2`, data id `b1e403b4ca8a3ac8`, 5 seeds, all stopped early (best checkpoint at 100k–600k steps). Each seed's checkpoint was chosen on validation, so these numbers are **optimistic**.
+
+| Seed | Train Sharpe | Val net USD | Val Sharpe | Val max DD | Val trades | Exposure | G6 stress net |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 0 | −0.40 | −586.26 | −0.89 | 9.66% | 682 | 48% | −890.31 |
+| 1 | 3.08 | −91.90 | −0.13 | 4.91% | 688 | 34% | −371.75 |
+| 2 | −0.04 | 752.40 | 0.91 | 4.09% | 336 | 39% | 546.93 |
+| 3 | −0.23 | 300.36 | 0.38 | 6.10% | 259 | 70% | 161.69 |
+| 4 | 1.51 | −286.12 | −0.48 | 6.49% | 374 | 28% | −581.50 |
+
+- **Median validation Sharpe −0.13** (pass mark 0.7). Best active benchmark: trend EMA 50/200, Sharpe 0.51. The median does not beat it.
+- Profitable seeds on validation: **2 of 5** (G8 needs 4 of 5).
+- Seeds agree on only 40% of their actions: they did not learn the same thing.
+- Honest summary: **NO EDGE FOUND for PPO v1.** The pipeline works (planted pattern learned, random walk rejected, bundles reload exactly), but on real gold the agent overfits or learns noise. Validation gets worse after the first checkpoints in every seed; seeds 1 and 4 are good on TRAIN and lose on validation. Seed 2 (0.91) is the best of 5 seeds × about 10 checkpoints and is almost always long in the 2023–24 rally. Details: D-067, R-028–R-031.
+- Trials logged: 17 of the 300 budget (11 benchmarks, 1 speed check, 5 PPO seeds).
+
+## M4 local steps (done 2026-12-13)
+
+1. CPU PyTorch + `rl` extra installed. 2. `ruff` clean; `pytest -m "not live"` 345 passed, 2 deselected (live), 0 skipped. 3. Fixture smoke run OK. 4. Speed check about 2,560 steps/s. 5. Full run by the owner: `python -m ai_trader train ppo --symbol GOLD` (23 min, early stopping).
 
 ## M3 results (accepted)
 

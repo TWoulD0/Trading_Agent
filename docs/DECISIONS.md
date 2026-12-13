@@ -21,6 +21,8 @@ No MT5 connection, no real data, no training in the cloud. The sealed test was n
 
 - **D-066 Local check (PC, 2026-12-13).** torch 2.15.0+cpu (126.6 MB), stable-baselines3 2.9.2, gymnasium 1.4.0 in `.venv`. `ruff check .` clean; `pytest -m "not live"` 345 passed, 2 deselected (live MT5), 0 skipped, 179 s. The 3 PPO pipeline tests pass (planted pattern 56 s, random walk 51 s, CLI cycle 3 s). Fixture smoke run OK (7 s). Real-data speed check, 1 seed: 212,992 steps in 83 s (about 2,560 steps/s; PPO stops at the end of a 16,384-step rollout). Best validation Sharpe in that short run −0.27 (meaningless, too short). It is logged as trial "speed-check". Full run estimate: about 14 min per seed, about 70 min for 5 seeds plus the importance step (not timed). No MT5 connection, no code change.
 
+- **D-067 M4 result (full run, PC, 2026-12-13 13:14–13:37 UTC).** `python -m ai_trader train ppo --symbol GOLD`, run `20261213T131433Z`, commit `77474b2`. Training 1,003 s for 5 seeds (all early-stopped; best checkpoints at 100k, 600k, 100k, 200k, 500k steps). Validation Sharpe by seed: −0.89, −0.13, 0.91, 0.38, −0.48 (median −0.13; 2 of 5 profitable; G6 stress median −372 USD). Best active benchmark: trend 0.51. Verdict for PPO v1 on validation: **NO EDGE FOUND** (information only; the gates are run once in M5). Seed 2 bundle re-check: `eval-agent` reproduces Sharpe 0.906 / 752.40 USD exactly. 17 trials logged.
+
 ### Assumptions
 - A-011 checked: the PPO test budget (150,000 steps, 4 envs) learns the planted pattern on the PC.
 
@@ -29,6 +31,10 @@ No MT5 connection, no real data, no training in the cloud. The sealed test was n
 - R-024 Each seed's checkpoint is chosen on validation, so the validation report is optimistic. It is information only; the gates run once on the sealed test in M5.
 - R-025 The agent has risk brakes (daily loss, spread, daily break) that the M3 benchmarks do not have. The comparison is close, not exact.
 - R-026 Real gold H1 ATR makes the 0.25% risk size close to XM's 0.01 lot minimum; some entries may be refused (`below_min_volume`). The report counts rejections.
+- R-028 Overfitting or noise. In every seed validation gets worse after the best checkpoint; seeds 1 and 4 have train Sharpe 3.08 and 1.51 but lose on validation. Seeds agree on 40% of actions.
+- R-029 The best seed is not a real edge yet. Seed 2 (0.91) is the best of about 50 checkpoints chosen on validation, is 94% long, and earns most of its profit from two long holds in the 2023–24 rally (close to buy-and-hold in a rising market). Seed 3 earns from very long shorts and loses 1,503 USD with a 1-bar delay.
+- R-030 Early stopping with patience 5 and validation every 100k steps stopped every seed by 1.1M steps; seeds 0 and 2 were best at the first check. The "best" checkpoint may be an almost untrained policy that got lucky.
+- R-031 The agent trades often (259–688 trades on validation, 9–25 per month) and pays 270–680 USD in costs, more than the trend benchmark (138 trades).
 - R-027 Training time measured (D-066): about 70 minutes for 5 seeds. Over 30 minutes, so the owner starts it.
 
 ## 2026-12-13 — M3 (local thread, benchmark report on real data)
