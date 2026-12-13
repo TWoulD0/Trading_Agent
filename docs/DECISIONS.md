@@ -29,7 +29,27 @@ No MT5 connection. No long training. The sealed test was not used. No trial was 
   Candidate by the fixed rule (D-072): **`m5-c-every12`**, written to `reports/m5/selection.json`. C seeds: validation Sharpe 0.98, 1.04, 1.07, 0.93, 0.33; best steps 250k, 150k, 250k, 50k, 200k (median 200k decisions); about 2–2.5 minutes of training per seed. Next by the plan: walk-forward (G3, G7), then the sealed test once.
 - **D-079 How the long run was started.** A PowerShell script in `artifacts/m5_run/` (not committed), started with `Win32_Process.Create` so it does not stop when Claude's tool call ends, with logs in `artifacts/m5_run/*.log`. Two first tries ended within a minute with no trial logged: the first was stopped together with the tool call, and in the second, PowerShell 5.1 `ErrorActionPreference = Stop` treated Python's log lines on stderr as errors. Fixed with `cmd /c ... > log 2>&1`.
 
+- **D-080 M5 walk-forward result (PC, owner approved 2026-12-13 20:36 UTC): NO EDGE FOUND.** `python -m ai_trader m5 walk-forward --selection reports\m5\selection.json`, candidate `m5-c-every12`, 12 folds × 5 seeds × 212,992 steps (median best step, rounded up to whole rollouts), run 21:04–22:29 UTC; report `reports/m5/walk_forward_20261213T210413Z.json` (local only). Try 1 (20:36) stopped at fold 5 at 21:03 UTC: all its processes ended at once with no error from our code (cause not found; the PC woke from screen-off at that moment); nothing was written. Try 2 finished.
+
+  | Fold | Period | Net USD | Sharpe | Trades |
+  |---:|---|---:|---:|---:|
+  | 1 | 2018-07 to 2019-01 | 9 | 0.27 | 5 |
+  | 2 | 2019-01 to 2019-07 | −3 | −0.04 | 11 |
+  | 3 | 2019-07 to 2019-12 | −155 | −1.61 | 16 |
+  | 4 | 2020-01 to 2020-06 | −111 | −0.79 | 67 |
+  | 5 | 2020-06 to 2020-12 | 250 | 2.57 | 22 |
+  | 6 | 2020-12 to 2021-06 | −37 | −0.30 | 37 |
+  | 7 | 2021-06 to 2021-12 | −13 | −0.17 | 20 |
+  | 8 | 2021-12 to 2022-06 | −187 | −1.82 | 28 |
+  | 9 | 2022-06 to 2022-12 | 55 | 0.89 | 21 |
+  | 10 | 2022-12 to 2023-06 | −268 | −2.57 | 41 |
+  | 11 | 2023-06 to 2023-11 | 97 | 1.26 | 20 |
+  | 12 | 2023-11 to 2024-05 | −101 | −0.87 | 46 |
+
+  Walk-forward Sharpe (all folds) **−0.41** vs buy-and-hold −0.39 → **G3 fails**. Profitable folds **4 of 12 (33%)**, G7 needs 60% → **G7 fails**. Sum of fold nets about −464 USD. The validation pass (D-078) did not repeat on other periods: it was luck in the selection, as R-033 and R-037 warned. Following D-073, **the sealed test stays unused**; `m5 final` was not run; any use of the sealed test needs a new owner decision. M5 answer: **NO EDGE FOUND** for PPO with these three presets.
+
 ### Risks / known limits
+- R-039 The PC connection to Claude dropped twice during long runs (16:36 and 22:07 UTC). The runs themselves are started outside Claude's tool calls (D-079), so the first set and walk-forward try 2 finished anyway. Owner request (2026-12-13): if the connection is cut for more than 15 minutes, tell the owner.
 - R-037 The C ensemble made only **20 trades** on validation (exposure 2.6%, mostly short, net +175 USD = 1.7% over the validation period). The Sharpe of 1.03 rests on a very small sample; the seeds alone trade 46–113 times, and the majority vote is mostly flat. Walk-forward and the sealed test must confirm it. Treat it as a lead, not an edge.
 - R-038 Training times were far below the D-077 estimate (early stop and fewer steps than the maximum; most wall time is data prep, evaluation, stress tests and importance, not PPO steps).
 - R-035 updated: preset times are now measured (D-077). Walk-forward (only if the screen passes) is 12 folds × 5 seeds = 60 trainings of the candidate's median best step count: roughly 2–4 hours for B or C, up to about 10 hours for A. Not measured.
