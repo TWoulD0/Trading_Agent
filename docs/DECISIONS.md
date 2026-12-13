@@ -2,6 +2,19 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-13 — M2 (local thread, MT5 cross-check)
+
+Owner approved a read-only MT5 connection for this check (2026-12-13). Only `order_calc_profit` / `order_calc_margin` were called. No orders, no settings changed.
+
+### Decisions
+- **D-038 Real leverage and margin rate.** The XM demo account reports leverage **100** (margin mode 2, retail hedging). MT5 `order_calc_margin` matches the simulator with margin rate **1.0** on all 8 cases (ratio 0.99999–1.0001, only cent rounding). So the D-035 defaults are now confirmed values, not placeholders. R-010 is closed.
+- **D-039 Cross-check result.** `sim mt5-crosscheck --symbol GOLD` passed 8/8 cases (buy and sell, 0.01–2.345 lots, prices 2000–4250). Profit differences are below 0.01 USD (MT5 rounds money to cents). Report: `reports/m2/mt5_crosscheck.json` (git-ignored, local only).
+
+### Risks / known limits
+- R-014 Leverage was read once on 2026-12-13. The broker may change leverage later (not checked). The cross-check command reads the live value each time; re-run it before demo (M7/M8).
+- R-015 Swap is still not checked against MT5 (no calculator for it, A-007). Check in demo statements later.
+- The M1 live tick clock check could not run: market closed (Sunday). Still open.
+
 ## 2026-12-13 — M2 (cloud thread)
 
 ### Decisions

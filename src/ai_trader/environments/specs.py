@@ -129,8 +129,9 @@ def load_symbol_spec(path: Path) -> SymbolSpec:
 class AccountSpec:
     """Account values the margin formula needs. No login or other account data.
 
-    ``leverage`` and ``margin_rate`` are not in the M1 fixture. The defaults are
-    placeholders until the local MT5 cross-check (plan §8.6) confirms them.
+    ``leverage`` and ``margin_rate`` are not in the M1 fixture. The defaults were
+    confirmed on the XM demo account by the local MT5 cross-check (plan §8.6,
+    2026-12-13, D-038): leverage 100, GOLD margin rate 1.0.
     """
 
     initial_balance: float = 10_000.0
