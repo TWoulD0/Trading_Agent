@@ -10,6 +10,7 @@ from ai_trader.cli.data_cmd import add_data_parser, run_data
 from ai_trader.cli.doctor import run_doctor
 from ai_trader.cli.eval_cmd import add_eval_parser, run_eval
 from ai_trader.cli.sim_cmd import add_sim_parser, run_sim
+from ai_trader.cli.train_cmd import add_train_parser, run_eval_agent, run_train
 from ai_trader.config import ConfigError, load_config
 from ai_trader.logging_setup import setup_logging
 
@@ -38,6 +39,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_data_parser(sub)
     add_sim_parser(sub)
     add_eval_parser(sub)
+    add_train_parser(sub)
     return parser
 
 
@@ -57,7 +59,8 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT_USAGE
         return run_doctor(config, Path.cwd(), as_json=args.json)
     tools = {"data": (run_data, "data_command"), "sim": (run_sim, "sim_command"),
-             "eval": (run_eval, "eval_command")}
+             "eval": (run_eval, "eval_command"), "train": (run_train, "train_command"),
+             "eval-agent": (run_eval_agent, "command")}
     if args.command in tools:
         handler, sub_attr = tools[args.command]
         try:

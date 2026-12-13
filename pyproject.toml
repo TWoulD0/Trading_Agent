@@ -14,12 +14,18 @@ dependencies = [
     "pandas>=2.2",
     "pyarrow>=15",
     "scikit-learn>=1.4",
+    "gymnasium>=1.0",
 ]
 
 [project.optional-dependencies]
 dev = [
     "ruff>=0.6",
     "pytest>=8.0",
+]
+# M4 training: PyTorch (CPU build on the PC) and Stable-Baselines3. Not in CI.
+rl = [
+    "stable-baselines3>=2.4",
+    "torch>=2.5",
 ]
 # Windows only. The package is imported only inside src/ai_trader/connectors/, inside functions.
 mt5 = [

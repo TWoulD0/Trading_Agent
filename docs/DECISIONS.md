@@ -2,6 +2,33 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-13 — M4 (cloud thread, first PPO agent: code)
+
+No MT5 connection, no real data, no training in the cloud. The sealed test was not used.
+
+### Decisions
+- **D-055 Owner rule change: merging (2026-12-13 12:16 UTC).** The owner wrote "yeah change that rule and you merge". `CLAUDE.md` and plan §3/§15 now say: Claude may merge a normal milestone PR when CI is green, `ruff` and the offline `pytest` pass, and nothing waits on the owner. The owner still merges PRs that change `tests/safety/`, `.claude/`, `.github/` or `CLAUDE.md`, and all M7/M8 PRs. **This PR changes `CLAUDE.md`, so the owner merges it.**
+- **D-056 PyTorch only on the PC (owner choice, 2026-12-13 12:16 UTC).** New optional extra `rl` = `stable-baselines3>=2.4`, `torch>=2.5` (CPU build on the PC: `pip install torch --index-url https://download.pytorch.org/whl/cpu`, then `pip install -e ".[dev,rl]"`). Not in the cloud (the CPU wheel host is blocked there) and not in CI. `gymnasium>=1.0` is a new small core dependency (the environment needs it; no PyTorch).
+- **D-057 Where M4 lives.** `environments/trading_env.py` (Gymnasium env), `agents/` (`config`, `evaluate`, `behavior`, `bundle`, `experiment`; only `agents/ppo.py` imports PyTorch/SB3), CLI `train ppo` and `eval-agent` (`cli/train_cmd.py`). `evaluation.report.prepare_research_data` gives the agent exactly the same inputs, splits and market data as the M3 benchmarks.
+- **D-058 Observation.** The 48 `V1_INPUTS` scaled by the TRAIN-only scaler (clip ±5) plus 7 position/account inputs: side, unrealized P&L in R (stop distances), bars in trade / 100, distance to stop in ATR, drawdown / 5%, today's P&L / daily brake, brake flag. Rows with a missing input: keep the current position (same as M3).
+- **D-059 Actions and risk rules.** `Discrete(3)`: 0 flat, 1 long, 2 short (same side = hold). Sizing and the 3 × ATR stop are the M2 risk controller. Rules outside the model, every override counted: daily loss brake 2% (forced flat until the next gold trading day), no new entry when the spread of bar t is above 3 × the TRAIN median for that UTC hour, no new entry within 1 hour of the daily break. The 5% total drawdown brake of plan §12 is a demo rule (M7/M8), not used in research runs.
+- **D-060 Reward.** `r = 100 * log(E_t+1 / E_t) - 10 * max(0, DD_t+1 - DD_t)` on equity after all costs (lambda_dd = 10 is "small": a 1% new drawdown costs 0.1 extra on top of the 1.0 log term). No trade or win-rate reward. The last decision of an episode is flat (exit cost paid). Equity <= 0 ends the episode with reward −100. `VecNormalize` is not used (inputs already scaled, reward already scaled: no double scaling).
+- **D-061 Harder world (training only).** Per episode: spread × U(0.8, 2.0), slippage × U(0, 2), commission and swap × U(0.8, 1.2), input noise 3% of each input's TRAIN std, and a 5% chance per step that the fill uses the previous step's choice. Episodes: 1,000 H1 steps, random start inside TRAIN, never crossing its end. Validation, stress and reports use realistic costs, deterministic policy.
+- **D-062 PPO defaults (starting point, plan §9.5).** SB3 `MlpPolicy` [128, 128], gamma 0.99, n_steps 2,048 per env, batch 256, 10 epochs, ent_coef 0.005, learning rate 3e-4 with linear decay, 8 `SubprocVecEnv` environments, 2,000,000 steps per seed. Validation every 100,000 steps; the checkpoint with the best **validation Sharpe** is kept; early stop after 5 validations without improvement. 5 seeds (0–4).
+- **D-063 Trial counting.** Each PPO seed is logged as one trial (kind `ppo`, params = config hash + seed). Conservative: 5 trials per configuration.
+- **D-064 Model bundle.** `model.zip`, `scaler.json`, `bundle.json` (version 1). Load is refused if a file hash differs, or the input list/version/hash, action map, account inputs, environment (reward, brakes), risk, costs, account, symbol spec or data id differ. No override. Gate results are "not run" until M5.
+- **D-065 Pipeline tests.** (a) Planted pattern: synthetic gold that rises in bars opening 00–11 UTC and falls 12–23 UTC (move about 9 × spread); an oracle on the time inputs makes Sharpe > 100 on validation, so a working pipeline must learn it. PPO must reach validation Sharpe > 2 with > 0 net. (b) Random walk: after training, the agent runs on 10 fresh random walks it never saw; the mean net profit must not be significantly above 0 (t < 2). (c) CLI train → bundle → load → evaluate on the XM fixture must give the same validation scores. All three need PyTorch (marker `torch`, `slow`). In the cloud, a scripted rule (not PPO) tests only the plumbing.
+
+### Assumptions
+- A-011 The PPO test budget (150,000 steps, 4 envs) is enough to learn the planted pattern. Not checked yet (no PyTorch in the cloud). If it fails on the PC, the first thing to check is the budget, then the pipeline.
+
+### Risks / known limits
+- R-023 No PPO code has run yet. `agents/ppo.py` and the three pipeline tests were written in the cloud without PyTorch. The local thread runs them first.
+- R-024 Each seed's checkpoint is chosen on validation, so the validation report is optimistic. It is information only; the gates run once on the sealed test in M5.
+- R-025 The agent has risk brakes (daily loss, spread, daily break) that the M3 benchmarks do not have. The comparison is close, not exact.
+- R-026 Real gold H1 ATR makes the 0.25% risk size close to XM's 0.01 lot minimum; some entries may be refused (`below_min_volume`). The report counts rejections.
+- R-027 Training time is not measured yet. Estimate: 2M steps per seed may take about 30–90 minutes on the PC CPU, so 5 seeds take hours. The owner runs it (command in `docs/PHASE_STATUS.md`).
+
 ## 2026-12-13 — M3 (local thread, benchmark report on real data)
 
 No MT5 connection. Only the proven XM H1 snapshot in `datasets/` and the M1 spread profile were read. The sealed test was not used.

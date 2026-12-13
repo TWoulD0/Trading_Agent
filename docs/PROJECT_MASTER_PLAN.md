@@ -91,7 +91,7 @@ Cloud threads do **not** run the repo's `.claude/settings.json` hooks or permiss
 | `tests/safety/` | Everywhere: local, cloud and CI | Scans every code file (`*.py`, `*.ipynb`, `*.mq5`, `*.ps1`, `*.bat`, `*.sh`) for forbidden order APIs, checks that `src/ai_trader/execution/` does not exist, and checks that `MetaTrader5` is imported only in `src/ai_trader/connectors/`. Docs (`*.md`) are not scanned |
 | GitHub Actions CI | Every PR | Runs `ruff` and the offline `pytest` suite, including the safety tests. A red PR is not merged |
 | Claude Code hook | Local threads only (Remote Control / desktop app) | A `PreToolUse` hook in `.claude/settings.json` blocks `Edit`, `Write` and `Bash` calls that would put forbidden order APIs into a code file or run them |
-| Owner review | Every PR | Only the owner merges. Claude never merges, never pushes to `main`, never force-pushes |
+| Owner review | Every PR | Claude may merge a normal milestone PR when CI is green and nothing waits on the owner (owner decision 2026-12-13). The owner merges PRs that change safety files, `.claude/`, `.github/`, `CLAUDE.md`, and all M7/M8 PRs. Claude never pushes to `main`, never force-pushes |
 
 After M0, Claude changes `tests/safety/`, `.claude/`, `.github/` or `CLAUDE.md` only when the owner asks for it in that thread. If a safety test fails, Claude stops and reports. It never edits the test to make it pass. At M8, **the owner** (not Claude) unlocks `src/ai_trader/execution/` by editing the safety allowlist and the hook.
 
@@ -599,7 +599,7 @@ Each milestone lists its goal, where it runs, what to build, its exit gate, and 
 4. **Libraries:** prefer mature libraries and official APIs (Gymnasium, Stable-Baselines3, sb3-contrib, pandas, pyarrow, Optuna). Check license and version. Never reimplement PPO.
 5. **Safety:** §3 always. Never weaken, skip or delete safety tests. If one fails, stop and report.
 6. **Tests:** add or update tests for every change. Run `ruff` and the offline `pytest` suite. Label anything that did not run. A mock test is not a live MT5 test.
-7. **Git:** own branch, one draft PR per thread, never merge, never push to `main`, never force-push. Push work in progress on long tasks.
+7. **Git:** own branch, one draft PR per thread, merge only as `CLAUDE.md` allows, never push to `main`, never force-push. Push work in progress on long tasks.
 8. **Docs:** update `docs/PHASE_STATUS.md` and `docs/DECISIONS.md` in the same PR. The repo docs are the source of truth, and project memory is only a helper.
 9. **Cloud or local:** if a task needs MT5, real data or long training and the thread is in the cloud, say that it needs a local thread and stop. Don't mock around it.
 10. **Missing things:** if a secret, file, tool, repo or permission is missing, say exactly what in the first message and stop. Don't substitute or guess.

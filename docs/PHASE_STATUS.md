@@ -1,14 +1,40 @@
 # Phase status
 
-**Current milestone: M3 — Inputs, benchmarks and the evaluation harness** (master plan §14). Read §9.2, §10, §11.
+**Current milestone: M4 — First PPO agent** (master plan §14). Read §9, §10, §11.
 
 M0: done and merged (PR #1, 2026-12-12).
 M1: done and merged (PR #2, 2026-12-13). Still open from M1: the live tick offset check when the market is open (`python -m ai_trader data mt5-tick --symbol GOLD`, expected offset 2).
 M2: done and merged (PR #3, 2026-12-13).
+M3: done and merged (PR #4, 2026-12-13). Results below.
 
-M3 status: **all parts done (draft PR 4). Benchmark report ran on real data (2026-12-13, local PC). Waiting for owner review and merge.** No training before M3 is accepted.
+M4 status: **cloud part done (code, offline tests). PyTorch is not installed in the cloud (owner choice D-056), so no PPO has run yet.** Next: a local thread on the PC installs CPU PyTorch, runs the PPO pipeline tests, a smoke run, and gives the owner the real training command. Training success is not permission to trade. The sealed test stays locked until M5.
 
-## M3 exit gate
+## M4 exit gate
+
+| Gate item | Status | Evidence |
+|---|---|---|
+| Environment: actions, reward, risk rules, harder world (§9.3–9.6) | Done (cloud) | `src/ai_trader/environments/trading_env.py`; `tests/unit/test_trading_env.py` (same account as the M3 runner, reward formula, causal observations, brakes, randomization, sealed test refused) |
+| Training loop: seeds, validation checkpoints, early stop (§9.5) | Code done, **not run** | `src/ai_trader/agents/ppo.py` (needs PyTorch) |
+| Behavior checks (§9.8) | Done (cloud) | `src/ai_trader/agents/behavior.py`; `tests/unit/test_agent_behavior.py` |
+| Model bundle, refuse on mismatch (§9.9) | Done (cloud) | `src/ai_trader/agents/bundle.py`; `tests/unit/test_agent_bundle.py` |
+| 5-seed validation report vs benchmarks | Code done; plumbing tested without PPO | `src/ai_trader/agents/experiment.py`; `tests/regression/test_ppo_experiment_plumbing.py` (scripted rule, **not** PPO) |
+| Pipeline test (a): planted pattern is learned | Written, **not run** (needs PyTorch) | `tests/integration/test_ppo_pipeline.py::test_a_planted_pattern_is_learned` |
+| Pipeline test (b): random walk shows no edge | Written, **not run** (needs PyTorch) | `tests/integration/test_ppo_pipeline.py::test_b_random_walk_shows_no_edge_after_costs` |
+| Clean train/load/evaluate cycle | Written, **not run** (needs PyTorch) | `tests/integration/test_ppo_pipeline.py::test_c_cli_train_save_load_evaluate_cycle` |
+| Real-data training, 5 seeds, validation report | Not started (local PC, long: owner runs it) | — |
+| Honest summary | Not started | — |
+
+## M4 local steps (PC, in this order)
+
+1. `pip install torch --index-url https://download.pytorch.org/whl/cpu` then `pip install -e ".[dev,mt5,rl]"` (owner OK'd, D-056).
+2. `ruff check .` and `pytest -m "not live"` (now includes the 3 PPO pipeline tests; they take minutes).
+3. Smoke run: `python -m ai_trader train ppo --fixture --seeds 0`.
+4. Speed check: `python -m ai_trader train ppo --symbol GOLD --seeds 0 --timesteps 200000` (measure steps per second, then estimate the full run).
+5. Full run (long, **the owner starts it**): `python -m ai_trader train ppo --symbol GOLD` (5 seeds × up to 2M steps). Report: `reports/m4/<snapshot>/<run>/ppo_report.md`.
+
+## M3 results (accepted)
+
+### M3 exit gate
 
 | Gate item | Status | Evidence |
 |---|---|---|
@@ -51,10 +77,3 @@ Walk-forward folds: 12. Trials logged: 11. Gold price on validation: +35.8%.
 
 Best active benchmark on validation: **trend** (Sharpe 0.51). No benchmark is stable across the walk-forward folds. See R-020–R-022.
 
-## Still open in M3
-
-1. Owner review and merge of PR 4.
-
-## Not started
-
-M4–M8. The next milestone starts only after the owner accepts M3.

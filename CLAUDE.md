@@ -51,6 +51,10 @@ M0 creates these. Keep this list correct if they change.
 - Offline tests: `pytest -m "not live"`
 - Safety tests only: `pytest tests/safety`
 - Doctor: `python -m ai_trader doctor --offline`
+- PyTorch for M4+ (PC only, CPU build): `pip install torch --index-url https://download.pytorch.org/whl/cpu`, then `pip install -e ".[dev,mt5,rl]"`
+- PPO smoke run: `python -m ai_trader train ppo --fixture --seeds 0`
+- PPO real training (long, owner runs it): `python -m ai_trader train ppo --symbol GOLD`
+- Re-check a saved model: `python -m ai_trader eval-agent --symbol GOLD --bundle <bundle folder>`
 
 ## Tests
 
@@ -61,7 +65,8 @@ M0 creates these. Keep this list correct if they change.
 
 ## Git and PRs
 
-- Own branch, one draft PR per thread. Never merge, never push to `main`, never force-push. Push work in progress on long tasks.
+- Own branch, one draft PR per thread. Never push to `main`, never force-push. Push work in progress on long tasks.
+- Merging (owner decision 2026-12-13): Claude may merge a normal milestone PR when CI is green, `ruff` and the offline `pytest` pass, and nothing waits on the owner. The owner still merges any PR that changes `tests/safety/`, `.claude/`, `.github/` or this file, and every M7 or M8 PR.
 - Never commit `datasets/`, `artifacts/` or `.env`. Commit only small fixtures.
 - Update `docs/PHASE_STATUS.md` and `docs/DECISIONS.md` in the same PR.
 
