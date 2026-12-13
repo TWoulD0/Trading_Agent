@@ -30,6 +30,7 @@ class PPOConfig:
     linear_lr_decay: bool = True
     eval_every: int = 100_000  # environment steps (all environments together)
     patience: int = 5  # evaluations without a better validation Sharpe
+    min_steps: int = 0  # M5: never stop early before this many steps
     device: str = "cpu"
 
     def __post_init__(self) -> None:
@@ -39,3 +40,5 @@ class PPOConfig:
             raise _fail("n_steps * n_envs must be a multiple of batch_size")
         if self.patience < 1:
             raise _fail("patience must be at least 1")
+        if self.min_steps < 0:
+            raise _fail("min_steps must not be negative")

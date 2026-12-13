@@ -1,13 +1,39 @@
 # Phase status
 
-**Current milestone: M4 — First PPO agent** (master plan §14). Read §9, §10, §11.
+**Current milestone: M5 — Make it better, then the final test** (master plan §14). Read §9, §11 and `docs/M5_PLAN.md`.
 
 M0: done and merged (PR #1, 2026-12-12).
 M1: done and merged (PR #2, 2026-12-13). Still open from M1: the live tick offset check when the market is open (`python -m ai_trader data mt5-tick --symbol GOLD`, expected offset 2).
 M2: done and merged (PR #3, 2026-12-13).
-M3: done and merged (PR #4, 2026-12-13). Results below.
+M3: done and merged (PR #4, 2026-12-13).
+M4: done and merged (PR #5, 2026-12-13). Result: NO EDGE FOUND on validation for PPO v1 (below).
 
-M4 status: **all parts done (draft PR 5). Full 5-seed run on real data done on the PC (2026-12-13). Result: NO EDGE FOUND on validation for PPO v1.** Waiting for owner review and merge (the PR changes `CLAUDE.md`, so the owner merges it). The sealed test stays locked until M5. Training success is not permission to trade.
+M5 status: **NO EDGE FOUND (D-080).** Candidate `m5-c-every12` passed the validation screen (D-078) but failed walk-forward: Sharpe −0.41 vs buy-and-hold −0.39 (G3 fail), 4 of 12 folds profitable (G7 needs 60%). The sealed test is still unused (D-073).
+
+## M5 exit gate
+
+| Gate item | Status | Evidence |
+|---|---|---|
+| Experiment list fixed before any result | Done (cloud) | `docs/M5_PLAN.md`, `src/ai_trader/agents/presets.py`; D-068 |
+| Cost penalty in the reward, decision interval, longer patience | Done (cloud) | `environments/trading_env.py`, `agents/config.py`, `agents/ppo.py`; `tests/unit/test_m5_env.py` |
+| 5-seed majority ensemble + validation screen | Done (cloud) | `agents/ensemble.py`, `agents/experiment.py`; `tests/unit/test_m5_ensemble_presets.py` |
+| Candidate choice, walk-forward, one-time sealed test, gate report | Code done (cloud); plumbing tested without PPO | `agents/m5.py`, `cli/m5_cmd.py`; `tests/regression/test_m5_flow.py` (scripted rules, **not** PPO), `tests/unit/test_m5_cmd.py` |
+| M5 CLI chain with real PPO on the fixture | Pass (PC, 125 s) | `tests/integration/test_m5_pipeline.py` (marker `torch`); full offline suite 372 passed, 0 skipped (D-076) |
+| Speed check per preset | Done (PC) | D-077: A about 0.9–1.6 h, B about 0.5–0.9 h, C about 0.4–0.7 h for 5 seeds |
+| 3 presets × 5 seeds on real data | Done (PC, 2026-12-13, 71 min total) | D-078; runs 20261213T153336Z, 20261213T160948Z, 20261213T163121Z (local only) |
+| Candidate chosen by the fixed rule | Done: `m5-c-every12`, screen passed | D-078; `reports/m5/selection.json` |
+| Walk-forward (G3, G7) | Done (PC): **fail**. G3: −0.41 vs −0.39; G7: 33% of folds | D-080; `reports/m5/walk_forward_20261213T210413Z.json` (local only) |
+| Sealed test once, gate report | Not run on purpose (walk-forward failed; D-073) | — |
+| Full trial log | 35 trials after the 3 presets (walk-forward adds none) | `reports/trials.jsonl` (17 trials before M5; M5 adds 18) |
+
+## M5 PC steps
+
+1. `git pull`, then `pytest -m "not live"` (includes the PPO and M5 pipeline tests).
+2. `python -m ai_trader train ppo --preset m5-a-cost`, then `m5-b-every4`, then `m5-c-every12` (long; the owner runs them).
+3. `python -m ai_trader m5 select --reports <the three ppo_report.json>`.
+4. Only if the screen passed: `m5 walk-forward` (long), then `m5 final` (once).
+
+# M4 (closed)
 
 ## M4 exit gate
 
@@ -94,7 +120,7 @@ Best active benchmark on validation: **trend** (Sharpe 0.51). No benchmark is st
 
 ## M6 (optional): results dashboard — draft PR, cloud part done
 
-Built in parallel with M5 (owner asked, 2026-12-13). Command: `python -m ai_trader dashboard` (writes `reports/dashboard/index.html`; open it in a browser). Options: `--reports <folder>`, `--out <file>`. D-090–D-093.
+Built in parallel with M5 (owner asked, 2026-12-13). Command: `python -m ai_trader dashboard` (writes `reports/dashboard/index.html`; open it in a browser). Options: `--reports <folder>`, `--out <file>`. D-090–D-093, R-040–R-041.
 
 | Gate item (plan §14 M6) | Status | Evidence |
 |---|---|---|

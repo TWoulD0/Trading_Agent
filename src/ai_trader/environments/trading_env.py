@@ -18,7 +18,14 @@ counted in ``overrides``):
   (the same rule as the M3 runner).
 
 Reward (plan §9.4): ``r = c * log(E_{t+1} / E_t) - lambda_dd * max(0, DD_{t+1} - DD_t)``
-with equity after all costs. Nothing rewards trades or win rate. The last decision of
+with equity after all costs, minus ``c * trade_cost_penalty * trading_costs / E_t``
+(M5, D-069: the spread, slippage and commission paid in the step count once more in the
+reward; the equity is not changed, so the account is still charged only once). Nothing
+rewards trades or win rate.
+
+Decision interval (M5, D-069): with ``decision_every = k`` the agent decides at every
+``k``-th bar and the target is kept for ``k`` bars (one ``step`` = ``k`` bars, the reward
+is the sum over them). The risk rules and the stop still act on every bar. The last decision of
 an episode is always flat (the open position is closed and pays its exit cost). If the
 market is closed at that moment the position is valued at the close minus the exit
 slippage, like the M3 runner. Equity <= 0 or a non-finite value ends the episode.
@@ -78,6 +85,11 @@ def _fail(msg: str) -> EnvError:
 class RewardConfig:
     scale: float = 100.0  # c: scales the tiny hourly log returns
     lambda_dd: float = 10.0  # small; tuned on validation only (M5)
+    trade_cost_penalty: float = 0.0  # M5: extra reward penalty, x trading costs paid
+
+    def __post_init__(self) -> None:
+        if self.scale <= 0 or self.lambda_dd < 0 or self.trade_cost_penalty < 0:
+            raise _fail("reward scale must be > 0; lambda_dd and trade_cost_penalty >= 0")
 
 
 @dataclass(frozen=True)
@@ -120,10 +132,13 @@ class EnvConfig:
     episode_bars: int | None = 1000  # None: one episode over the whole span
     reward: RewardConfig = field(default_factory=RewardConfig)
     brakes: BrakeConfig = field(default_factory=BrakeConfig)
+    decision_every: int = 1  # bars per decision (M5); 1 = decide at every bar
 
     def __post_init__(self) -> None:
         if self.episode_bars is not None and self.episode_bars < 2:
             raise _fail("episode_bars must be at least 2")
+        if self.decision_every < 1:
+            raise _fail("decision_every must be at least 1")
 
 
 @dataclass
@@ -345,15 +360,29 @@ class TradingEnv(gym.Env):
 
     # ----- the step --------------------------------------------------------------
     def step(self, action: int) -> tuple[np.ndarray, float, bool, bool, dict[str, Any]]:
-        sim = self.sim
-        if sim is None or self.final_equity is not None:
+        if self.sim is None or self.final_equity is not None:
             raise _fail("call reset() first")
         a = int(action)
         if a not in (0, 1, 2):
             raise _fail(f"action must be 0, 1 or 2, got {action!r}")
+        choice = ACTION_TO_TARGET[a]
+        reward = 0.0
+        for _ in range(self.config.decision_every):
+            r, terminated, truncated, info = self._bar_step(choice)
+            reward += r
+            if terminated or truncated:
+                break
+        return self._obs(), float(reward), bool(terminated), \
+            bool(truncated and not terminated), info
+
+    def _bar_step(self, choice: int) -> tuple[float, bool, bool, dict[str, Any]]:
+        """One bar: the risk rules, the simulator step and the bar's reward."""
+        sim = self.sim
+        assert sim is not None
         before = sim.history[-1]
         t = before.index
-        executed = self._executed(ACTION_TO_TARGET[a])
+        costs_before = self._trading_costs()
+        executed = self._executed(choice)
         self._update_day(t, before.equity)
         target = self._apply_rules(t, before.position, executed)
         last = t >= self.last_decision
@@ -374,6 +403,9 @@ class TradingEnv(gym.Env):
         rc = self.config.reward
         if before.equity > 0 and equity > 0 and math.isfinite(equity):
             r = rc.scale * math.log(equity / before.equity)
+            if rc.trade_cost_penalty:
+                paid = self._trading_costs() - costs_before
+                r -= rc.scale * rc.trade_cost_penalty * paid / before.equity
         else:
             r = -rc.scale  # wiped out: a large, finite penalty
         dd_now = max(0.0, (rec.peak_equity - equity) / rec.peak_equity) \
@@ -384,8 +416,13 @@ class TradingEnv(gym.Env):
             self.final_equity = equity
         info = {"equity": equity, "position": rec.position, "events": rec.events,
                 "overrides": dict(self.overrides)}
-        return self._obs(), float(r), bool(terminated), bool(truncated and not terminated), \
-            info
+        return r, terminated, truncated, info
+
+    def _trading_costs(self) -> float:
+        """Spread, slippage and commission paid so far (swap is a holding cost)."""
+        assert self.sim is not None
+        c = self.sim.cost_totals
+        return c.spread + c.slippage + c.commission
 
     # ----- results ---------------------------------------------------------------
     def run_result(self, name: str) -> RunResult:

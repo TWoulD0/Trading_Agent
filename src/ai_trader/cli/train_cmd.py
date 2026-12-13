@@ -39,6 +39,7 @@ logger = logging.getLogger(__name__)
 EXIT_OK = 0
 EXIT_FAIL = 1
 FIXTURE_EPISODE_BARS = 150
+M5_SEEDS = (0, 1, 2, 3, 4)
 FIXTURE_PPO = PPOConfig(total_timesteps=4096, n_envs=2, subproc=False, n_steps=256,
                         batch_size=128, n_epochs=2, eval_every=2048, patience=2)
 
@@ -66,6 +67,9 @@ def add_train_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[t
     p.add_argument("--no-importance", action="store_true",
                    help="skip the input-group permutation importance")
     p.add_argument("--name", default="ppo-v1", help="experiment name in the trial log")
+    p.add_argument("--preset", default=None,
+                   help="M5 experiment from the fixed list (agents/presets.py); no "
+                        "other training options may be changed with it")
     ev = sub.add_parser("eval-agent", help="load a bundle and evaluate it on VALIDATION")
     _common(ev)
     ev.add_argument("--bundle", type=Path, required=True, help="bundle folder")
@@ -113,13 +117,30 @@ def load_research_data(config: AppConfig, args: argparse.Namespace) -> dict[str,
 def _experiment_config(args: argparse.Namespace, report_cfg: ReportConfig) -> Any:
     from ai_trader.agents.experiment import ExperimentConfig  # noqa: PLC0415
 
-    ppo = FIXTURE_PPO if args.fixture else PPOConfig()
     over = {k: v for k, v in (("total_timesteps", args.timesteps), ("n_envs", args.n_envs),
                               ("eval_every", args.eval_every), ("patience", args.patience))
             if v is not None}
+    name = args.name
+    if args.preset:
+        from ai_trader.agents.presets import get_preset  # noqa: PLC0415
+
+        preset = get_preset(args.preset)
+        if over and not args.fixture:
+            raise _fail(f"preset {preset.name} is fixed (pre-registered): do not change "
+                        f"{', '.join(over)}")
+        if tuple(args.seeds) != M5_SEEDS and not args.fixture:
+            raise _fail(f"preset {preset.name} uses seeds {list(M5_SEEDS)}")
+        if name != "ppo-v1":
+            raise _fail("--name cannot be used with --preset (the preset is the name)")
+        name = preset.name
+        env, ppo = preset.env, preset.ppo
+        if args.fixture:
+            env, ppo = replace(env, episode_bars=FIXTURE_EPISODE_BARS), FIXTURE_PPO
+    else:
+        ppo = FIXTURE_PPO if args.fixture else PPOConfig()
+        env = EnvConfig(episode_bars=FIXTURE_EPISODE_BARS) if args.fixture else EnvConfig()
     ppo = replace(ppo, **over)
-    env = EnvConfig(episode_bars=FIXTURE_EPISODE_BARS) if args.fixture else EnvConfig()
-    return ExperimentConfig(name=args.name, seeds=tuple(args.seeds), report=report_cfg,
+    return ExperimentConfig(name=name, seeds=tuple(args.seeds), report=report_cfg,
                             env=env, ppo=ppo, importance=not args.no_importance)
 
 
@@ -132,12 +153,18 @@ def run_train(config: AppConfig, args: argparse.Namespace) -> int:
     rd = load_research_data(config, args)
     cfg = _experiment_config(args, rd["report_cfg"])
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out = config.paths.artifacts_dir / "m4" / rd["sid"] / run_id
-    log = None if args.fixture else TrialLog(config.paths.reports_dir / "trials.jsonl")
+    stage = "m5" if args.preset else "m4"
+    out = config.paths.artifacts_dir / stage / rd["sid"] / run_id
+    if not args.fixture:
+        log: TrialLog | None = TrialLog(config.paths.reports_dir / "trials.jsonl")
+    elif args.preset:  # fixture smoke runs never touch the real trial log
+        log = TrialLog(config.paths.reports_dir / "m5-fixture" / "trials.jsonl")
+    else:
+        log = None
     report = run_experiment(rd["bars"], rd["spec"], out, cfg=cfg,
                             profile_points=rd["profile"], benchmark_report=rd["bench"],
                             trial_log=log, source=rd["source"])
-    rep_dir = config.paths.reports_dir / "m4" / rd["sid"] / run_id
+    rep_dir = config.paths.reports_dir / stage / rd["sid"] / run_id
     rep_dir.mkdir(parents=True, exist_ok=True)
     for name in ("ppo_report.json", "ppo_report.md", "equity_validation.csv",
                  "equity_validation.svg"):
@@ -145,6 +172,8 @@ def run_train(config: AppConfig, args: argparse.Namespace) -> int:
     print(json.dumps({"artifacts": str(out), "report": str(rep_dir),
                       "across_seeds": report["across_seeds"]["validation_sharpe"],
                       "comparison": report["comparison"],
+                      "ensemble_validation": (report["ensemble"] or {}).get("validation"),
+                      "validation_screen": report["validation_screen"],
                       "sealed_test_used": report["sealed_test_used"]}, indent=2,
                      default=str))
     return EXIT_OK
@@ -192,4 +221,5 @@ def _env_from_dict(d: dict[str, Any]) -> EnvConfig:
     from ai_trader.environments.trading_env import BrakeConfig, RewardConfig  # noqa: PLC0415
 
     return EnvConfig(episode_bars=d["episode_bars"], reward=RewardConfig(**d["reward"]),
-                     brakes=BrakeConfig(**d["brakes"]))
+                     brakes=BrakeConfig(**d["brakes"]),
+                     decision_every=int(d.get("decision_every", 1)))

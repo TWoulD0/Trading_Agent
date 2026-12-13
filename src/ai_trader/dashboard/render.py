@@ -130,6 +130,17 @@ def _verdict_class(text: str) -> str:
     return "v-noedge" if gates.NO_EDGE in text else "v-open"
 
 
+def wf_gates(d: dict[str, Any]) -> dict[str, bool | None]:
+    """G3 and G7 on a walk-forward file (same rules as ``gates.evaluate``)."""
+    th = gates.GateThresholds()
+    wf, bh, share = (d.get("wf_sharpe_all_folds"), d.get("buy_hold_wf_sharpe"),
+                     d.get("profitable_folds"))
+    nums = all(isinstance(v, int | float) and not isinstance(v, bool) for v in (wf, bh))
+    return {"G3": (wf > bh) if nums else None,
+            "G7": (share >= th.g7_min_profitable_folds)
+            if isinstance(share, int | float) else None}
+
+
 def current_answer(col: Collection) -> tuple[str, str]:
     """(headline, explanation): the newest final answer the reports support."""
     finals = [r for r in col.of("final") if not r.fixture]
@@ -140,6 +151,13 @@ def current_answer(col: Collection) -> tuple[str, str]:
     sels = [r for r in col.of("selection") if not r.fixture]
     if sels and gates.NO_EDGE in str(sels[0].data.get("verdict", "")):
         return gates.NO_EDGE, str(sels[0].data["verdict"])
+    wfs = [r for r in col.of("walk_forward") if not r.fixture]
+    if wfs:
+        failed = [g for g, ok in wf_gates(wfs[0].data).items() if ok is False]
+        if failed:
+            return gates.NO_EDGE, (f"The walk-forward of candidate {wfs[0].data.get('candidate')}"
+                                   f" fails {' and '.join(failed)} ({wfs[0].path.as_posix()}). "
+                                   "The sealed test stays unused (D-073).")
     if sels:
         return ("Not decided yet", "A candidate is chosen. The sealed test has not run. "
                 f"Selection says: {sels[0].data.get('verdict')}")
@@ -205,6 +223,7 @@ def _walk_forward(r: Report) -> str:
         f"<p>All folds Sharpe <b>{_num(d.get('wf_sharpe_all_folds'))}</b> vs buy-and-hold "
         f"{_num(d.get('buy_hold_wf_sharpe'))}. Profitable folds "
         f"<b>{_pct(d.get('profitable_folds'))}</b> (gate G7 needs 60%).</p>",
+        _table(["Gate", "Pass"], [[g, _yes(ok)] for g, ok in wf_gates(d).items()]),
         _table(["Fold", "Window", "Net USD", "Sharpe", "Max DD", "Trades"], rows,
                {0, 2, 3, 4, 5})])
 
