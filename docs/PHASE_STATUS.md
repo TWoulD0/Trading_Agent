@@ -1,30 +1,35 @@
 # Phase status
 
-**Current milestone: M1 — Data** (master plan §14). Read §7.
+**Current milestone: M2 — Simulator** (master plan §14). Read §8.
 
 M0: done and merged (PR #1, 2026-12-12).
+M1: done and merged (PR #2, 2026-12-13). Still open from M1: the live tick offset check when the market is open (`python -m ai_trader data mt5-tick --symbol GOLD`, expected offset 2).
 
-M1 status: **exit-gate items done on the owner's PC (local thread). Waits for the owner's review and merge.** One small follow-up (live tick check) needs the market open; see below.
+M2 status: **all gate items done (draft PR #3). Waiting for owner review.** Cloud part and local MT5 cross-check (2026-12-13) both pass. No training before the owner accepts M2.
 
-## M1 exit gate
+The M1 live tick check was tried again on 2026-12-13 01:28 UTC (Sunday): market closed, last tick Friday 23:57 server time, result `unclear` (stale tick). Still open: run it when the market is open.
+
+## M2 exit gate
 
 | Gate item | Status | Evidence |
 |---|---|---|
-| Counts, date ranges, gap report | Done | `docs/DATA_REPORT_M1.md` §3 and §5; `gaps.json` in each snapshot |
-| Time offset proven with evidence | Done for 2015-06-28 onward (strength: medium) | §4: one rule (UTC+2 / UTC+3 on EU DST dates) fits all 595 clear weeks, 0 disagree. Older bars are not proven and not used |
-| Warning if the chart-bar limit was hit | Done (not hit) | §3: "Max. bars in chart" is Unlimited; returned counts far below the request |
-| Fixtures committed | Done | `tests/fixtures/xm_gold_h1_2024-02-25_2024-05-04_raw.csv` (real XM, 1,127 bars), `xm_gold_specs.json`, Dukascopy-format synthetic CSVs |
-| Parquet + manifest | Done | `datasets/mt5_xm/GOLD/{H1,H4,D1}/<id>/` with `bars.parquet`, `manifest.json` (SHA-256, source, times, counts, gaps) |
-| Spread profile | Done | §6: by weekday × UTC hour; bar spread is the hour's minimum, tick mean is 1.12× |
-| Small real-data import works | Done | `data mt5-extract`: 83,756 H1 / 24,092 H4 / 6,637 D1 raw bars |
-| `ruff` and `pytest` pass | Done (Windows PC, Python 3.12.3) | `ruff check .` → `All checks passed!`; `pytest -m "not live"` → `123 passed, 1 deselected`; `pytest tests/safety` → `34 passed`; `pytest -m live tests/integration` → `1 passed` (real read-only MT5) |
+| Flat stays flat | Done | `tests/unit/test_simulator.py::test_flat_stays_flat` (real XM fixture) |
+| Hand-calculated long and short round trips (bid/ask) | Done | `test_long_round_trip_by_hand`, `test_short_round_trip_by_hand`, `test_fill_is_at_next_open_not_decision_close` |
+| Costs never make an identical trade better | Done | `test_costs_never_make_an_identical_trade_better` (3 seeds, 4 cost levels) |
+| Stop fills, gaps through the stop | Done | `test_long_stop_*`, `test_short_stop_*`, `test_weekend_gap_keeps_position_and_takes_the_gap` |
+| Lot rounding, min/max volume | Done | `tests/unit/test_sim_specs_sizing.py` |
+| Margin, market-closed, stale data → hold | Done | `test_margin_rejection*`, `test_market_closed_rejection_over_the_weekend`, `test_daily_break_rejection`, `test_stale_data_holds` |
+| Swap, triple-swap day | Done | `test_swap_one_night_long_and_short`, `test_triple_swap_on_wednesday_rollover`, `test_one_week_of_swap_is_seven_days` |
+| Equity reconciliation, long random runs | Done | `test_equity_reconciles_over_long_random_runs` (5 seeds, 90 days), `tests/regression/test_sim_xm_fixture.py` |
+| Same data + config + seed → same result (CPU) | Done | `test_same_data_config_seed_same_result` |
+| Future-data test | Done | `test_future_data_never_changes_the_past` (3 cut points) |
+| `ruff` and offline `pytest` pass | Done (cloud, Linux, Python 3.12; local, Windows) | Local 2026-12-13: `ruff check .` → `All checks passed!`; `pytest -m "not live"` → `230 passed, 2 deselected`; `pytest tests/safety` → `34 passed` |
+| MT5 cross-check within tolerance | Done (local, XM demo, read-only, 2026-12-13) | `python -m ai_trader sim mt5-crosscheck --symbol GOLD` → `passed: true`, 8/8 cases; profit max diff 0.005 USD (MT5 rounds to cents, tolerance 0.01); margin MT5/sim ratio 0.99999–1.0001 (tolerance 0.5%). `pytest -m live tests/integration -v` → `2 passed`. Real leverage 100, margin rate 1.0 (D-038) |
 
-## Still open in M1
+## Still open in M2
 
 1. Owner review and merge.
-2. Live tick offset check when the market is open (Mon–Fri): `python -m ai_trader data mt5-tick --symbol GOLD`. Expected: offset 2 (winter). The history rule already says 2 for now.
-3. Optional: Dukascopy files by hand for a strong second time check (not needed for M2).
 
 ## Not started
 
-M2–M8. The next milestone starts only after the owner accepts M1.
+M3–M8. The next milestone starts only after the owner accepts M2.

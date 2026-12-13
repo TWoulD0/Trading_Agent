@@ -8,6 +8,7 @@ from pathlib import Path
 
 from ai_trader.cli.data_cmd import add_data_parser, run_data
 from ai_trader.cli.doctor import run_doctor
+from ai_trader.cli.sim_cmd import add_sim_parser, run_sim
 from ai_trader.config import ConfigError, load_config
 from ai_trader.logging_setup import setup_logging
 
@@ -34,6 +35,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     doctor.add_argument("--json", action="store_true", help="print the report as JSON")
     add_data_parser(sub)
+    add_sim_parser(sub)
     return parser
 
 
@@ -52,12 +54,15 @@ def main(argv: list[str] | None = None) -> int:
             print("Only 'doctor --offline' exists in M0. Online checks come later.")
             return EXIT_USAGE
         return run_doctor(config, Path.cwd(), as_json=args.json)
-    if args.command == "data":
+    tools = {"data": (run_data, "data_command"), "sim": (run_sim, "sim_command")}
+    if args.command in tools:
+        handler, sub_attr = tools[args.command]
         try:
-            return run_data(config, args)
+            return handler(config, args)
         except (ValueError, RuntimeError, OSError) as exc:
-            logger.error("data %s failed: %s", args.data_command, exc)
-            print(f"data {args.data_command} failed: {exc}")
+            name = f"{args.command} {getattr(args, sub_attr)}"
+            logger.error("%s failed: %s", name, exc)
+            print(f"{name} failed: {exc}")
             return EXIT_FAIL
 
     logger.error("unknown command: %s", args.command)
