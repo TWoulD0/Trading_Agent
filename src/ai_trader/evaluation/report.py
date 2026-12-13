@@ -126,6 +126,13 @@ def _prepare(bars: pd.DataFrame, spec: SymbolSpec, costs: CostConfig,
                  regimes=_regimes(inputs.frame), did=data_id(bars), profile=profile)
 
 
+def prepare_research_data(bars: pd.DataFrame, spec: SymbolSpec, costs: CostConfig,
+                          cfg: ReportConfig, profile: pd.Series | None = None) -> _Prep:
+    """The same inputs, splits, folds and market data as the benchmark report (M4 uses
+    this, so the agent and the benchmarks see exactly the same data)."""
+    return _prepare(bars, spec, costs, cfg, profile)
+
+
 def _run(pp: _Prep, v: Variant, train: Span, span: Span) -> dict[str, Any]:
     if span.end > pp.splits.test.start:
         raise _fail(f"span {span.name} reaches the sealed test: refused")
