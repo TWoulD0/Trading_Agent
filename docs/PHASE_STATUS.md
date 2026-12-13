@@ -1,6 +1,6 @@
 # Phase status
 
-**Current milestone: M5 — Make it better, then the final test** (master plan §14). Read §9, §11 and `docs/M5_PLAN.md`.
+**Current milestone: none open. M6 (optional dashboard) is done with PR #7.** M5 did not pass, so M7 (shadow) and M8 (demo orders) need an explicit owner decision (master plan §14).
 
 M0: done and merged (PR #1, 2026-12-12).
 M1: done and merged (PR #2, 2026-12-13). Still open from M1: the live tick offset check when the market is open (`python -m ai_trader data mt5-tick --symbol GOLD`, expected offset 2).
@@ -8,7 +8,9 @@ M2: done and merged (PR #3, 2026-12-13).
 M3: done and merged (PR #4, 2026-12-13).
 M4: done and merged (PR #5, 2026-12-13). Result: NO EDGE FOUND on validation for PPO v1 (below).
 
-M5 status: **NO EDGE FOUND (D-080).** Candidate `m5-c-every12` passed the validation screen (D-078) but failed walk-forward: Sharpe −0.41 vs buy-and-hold −0.39 (G3 fail), 4 of 12 folds profitable (G7 needs 60%). The sealed test is still unused (D-073).
+M5: **done and merged (PR #6, 2026-12-13). Result: NO EDGE FOUND (D-080).**
+
+M5 detail: Candidate `m5-c-every12` passed the validation screen (D-078) but failed walk-forward: Sharpe −0.41 vs buy-and-hold −0.39 (G3 fail), 4 of 12 folds profitable (G7 needs 60%). The sealed test is still unused (D-073).
 
 ## M5 exit gate
 
@@ -117,4 +119,18 @@ Walk-forward folds: 12. Trials logged: 11. Gold price on validation: +35.8%.
 | gradient boosting | threshold 0.60 | −420.32 | −0.94 | 6.23% | 663 | −2.16 | 0% | −791.21 |
 
 Best active benchmark on validation: **trend** (Sharpe 0.51). No benchmark is stable across the walk-forward folds. See R-020–R-022.
+
+## M6 (optional): results dashboard — done (PR #7, 2026-12-13)
+
+Built in parallel with M5 (owner asked, 2026-12-13). Command: `python -m ai_trader dashboard` (writes `reports/dashboard/index.html`; open it in a browser). Options: `--reports <folder>`, `--out <file>`. D-090–D-093, R-040–R-041.
+
+| Gate item (plan §14 M6) | Status | Evidence |
+|---|---|---|
+| Shows the stored reports | Done (cloud) | `tests/regression/test_dashboard_real_reports.py` (real M3/M4 report code), `tests/unit/test_dashboard.py` (M5 formats) |
+| Labels simulated and demo results | Done (cloud) | `test_every_report_is_labeled_and_demo_and_fixture_marked` |
+| No secrets | Done (cloud) | `test_no_secrets_on_the_page`, `test_redact_is_recursive` |
+| No order buttons | Done (cloud) | `test_page_has_no_buttons_forms_scripts_links_or_order_code` (also runs the safety scanner on the page) |
+| Works without MT5 | Done (cloud) | `test_works_without_mt5` (MT5 import blocked) |
+| Local, 127.0.0.1 only | Done by design | a static file, no server and no network |
+| Look at it on real reports | Done (PC, 2026-12-13) | 9 reports, 35 trials, 0 broken; headline NO EDGE FOUND; walk-forward table matches D-080 |
 

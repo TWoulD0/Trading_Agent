@@ -6,6 +6,7 @@ import argparse
 import logging
 from pathlib import Path
 
+from ai_trader.cli.dashboard_cmd import add_dashboard_parser, run_dashboard
 from ai_trader.cli.data_cmd import add_data_parser, run_data
 from ai_trader.cli.doctor import run_doctor
 from ai_trader.cli.eval_cmd import add_eval_parser, run_eval
@@ -42,6 +43,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_eval_parser(sub)
     add_train_parser(sub)
     add_m5_parser(sub)
+    add_dashboard_parser(sub)
     return parser
 
 
@@ -62,7 +64,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_doctor(config, Path.cwd(), as_json=args.json)
     tools = {"data": (run_data, "data_command"), "sim": (run_sim, "sim_command"),
              "eval": (run_eval, "eval_command"), "train": (run_train, "train_command"),
-             "eval-agent": (run_eval_agent, "command"), "m5": (run_m5, "m5_command")}
+             "eval-agent": (run_eval_agent, "command"), "m5": (run_m5, "m5_command"),
+             "dashboard": (run_dashboard, "command")}
     if args.command in tools:
         handler, sub_attr = tools[args.command]
         try:
