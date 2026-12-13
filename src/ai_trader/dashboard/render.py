@@ -193,19 +193,45 @@ def _final(r: Report) -> str:
     return "\n".join(out)
 
 
-def _selection(r: Report) -> str:
+def later_walk_forward(col: Collection, sel: Report) -> tuple[Report, list[str]] | None:
+    """The newest walk-forward of this selection's candidate (same fixture-ness, not
+    older than the choice) and the walk-forward gates it fails."""
+    cand = _get(sel.data, "candidate", "preset")
+    for w in col.of("walk_forward"):
+        if (w.fixture == sel.fixture and w.data.get("candidate") == cand
+                and w.created >= sel.created):
+            return w, [g for g, ok in wf_gates(w.data).items() if ok is False]
+    return None
+
+
+def _selection(r: Report, col: Collection) -> str:
     d = r.data
     rows = [[_t(x.get("preset")), _num(x.get("ensemble_val_sharpe")),
              _num(x.get("ensemble_val_net")), _num(x.get("ensemble_val_trades")),
              _num(x.get("median_seed_val_sharpe")), _yes(x.get("screen_passed"))]
             for x in d.get("table") or []]
     checks = _get(d, "validation_screen", "checks") or {}
+    sealed_used = any(f.data.get("sealed_test_used") is True and f.fixture == r.fixture
+                      for f in col.of("final"))
+    later = later_walk_forward(col, r)
+    if later is not None and later[1]:
+        w, failed = later
+        status = (f'<div class="verdict v-noedge">{gates.NO_EDGE}: the later walk-forward '
+                  f"failed {' and '.join(failed)}. The sealed test was "
+                  f"{'used' if sealed_used else 'not used'}.</div>"
+                  f'<p class="muted">Walk-forward file <code>{escape(w.path.as_posix())}'
+                  f"</code>. Status written at the time of the choice: "
+                  f"{_t(d.get('verdict'))}</p>")
+        allowed = (f"Screen allowed the sealed test: {_yes(d.get('sealed_test_allowed'))}. "
+                   f"Sealed test used: {_yes(sealed_used)}")
+    else:
+        status = (f'<div class="verdict {_verdict_class(str(d.get("verdict", "")))}">'
+                  f"{_t(d.get('verdict'))}</div>")
+        allowed = (f"Sealed test allowed: {_yes(d.get('sealed_test_allowed'))}. "
+                   f"Sealed test used: {_yes(sealed_used)}")
     return "\n".join([
-        _head(r, f"Candidate choice: {_get(d, 'candidate', 'preset')}"),
-        f'<div class="verdict {_verdict_class(str(d.get("verdict", "")))}">'
-        f"{_t(d.get('verdict'))}</div>",
-        f'<p class="muted">Rule: {_t(d.get("rule"))}. Sealed test allowed: '
-        f"{_yes(d.get('sealed_test_allowed'))}</p>",
+        _head(r, f"Candidate choice: {_get(d, 'candidate', 'preset')}"), status,
+        f'<p class="muted">Rule: {_t(d.get("rule"))}. {allowed}</p>',
         _table(["Preset", "Ensemble val Sharpe", "Ensemble val net USD", "Ensemble val trades",
                 "Median seed val Sharpe", "Screen passed"], rows, {1, 2, 3, 4}),
         _table(["Validation screen check", "Pass"],
@@ -341,7 +367,8 @@ def render(col: Collection, now: datetime | None = None) -> str:
         f"Reports found: {len(col.reports)}. Generated {now:%Y-%m-%d %H:%M} UTC from "
         f"<code>{escape(col.root.name)}/</code>.</p>",
         _section("Final test (M5)", col.of("final"), _final, "No final test report."),
-        _section("Candidate choice (M5)", col.of("selection"), _selection,
+        _section("Candidate choice (M5)", col.of("selection"),
+                 lambda r: _selection(r, col),
                  "No selection file."),
         _section("Walk-forward (M5)", col.of("walk_forward"), _walk_forward,
                  "No walk-forward file."),

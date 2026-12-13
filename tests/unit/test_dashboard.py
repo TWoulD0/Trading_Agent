@@ -147,10 +147,16 @@ def test_failed_walk_forward_means_no_edge(reports: Path) -> None:
     html = render(collect(reports))
     assert "Current answer: NO EDGE FOUND" in html
     assert "fails G3 and G7" in html and "Sealed test: <b>not used</b>" in html
+    # the candidate box says the later walk-forward failed, not "next steps"
+    assert "NO EDGE FOUND: the later walk-forward failed G3 and G7. The sealed test was " \
+        "not used." in html
+    assert '<div class="verdict v-open">candidate chosen' not in html
     _w(reports / "m5" / "walk_forward_20261213T210000Z.json",
        {"created_utc": "2026-12-13T21:00:00+00:00", "candidate": "m5-c-every12", "folds": [],
         "wf_sharpe_all_folds": 0.9, "profitable_folds": 0.75, "buy_hold_wf_sharpe": 0.4})
-    assert "Current answer: Not decided yet" in render(collect(reports))
+    html = render(collect(reports))
+    assert "Current answer: Not decided yet" in html
+    assert '<div class="verdict v-open">candidate chosen' in html
 
 
 def test_validation_only_is_not_decided(tmp_path: Path) -> None:
