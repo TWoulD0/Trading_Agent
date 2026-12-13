@@ -2,6 +2,32 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-13 — M1 (local thread, Windows PC)
+
+### Decisions
+- **D-015 Owner approvals (2026-12-13).** The owner said "MT5 yes" to a read-only connection. On Dukascopy the owner was unsure; we start with MT5 only.
+- **D-016 Data dependencies.** Runtime deps: `numpy`, `pandas>=2.2`, `pyarrow>=15` (installed: pandas 3.1.2, pyarrow 26.0.1, numpy 2.5.5). Small installs, no approval needed.
+- **D-017 Bar table.** `time_raw` (naive, as the source wrote it), `utc_offset_h` (nullable), `time_utc` (aware UTC, null until proven), bid OHLC, `spread_points`, `tick_volume`, optional ask OHLC. MT5 times are never treated as UTC until proven.
+- **D-018 Snapshots.** `datasets/<source>/<symbol>/<tf>/<UTC id>/bars.parquet + manifest.json + gaps.json`. Never overwritten. Read checks SHA-256 and row count. `time_basis` is `unproven`, `proven_offset` or `source_utc`.
+- **D-019 Time proof method.** Rule fit over weekly evidence: one rule out of {fixed, base+US DST, base+EU DST}, base −5..+5, must match every clear week; zero or several matches = unclear (stop). Evidence: (a) Dukascopy UTC H1 return lag per week (strong, built, not run), (b) gold session anchors: Sunday open 18:00 and daily pause 17:00 New York (medium), (c) live tick vs PC clock.
+- **D-020 Dukascopy.** Their Terms of Use (§3, read 2026-12-12) forbid automated downloading without written consent, and limit downloads to personal, non-commercial use. So: no downloader script. Only an importer for files the owner downloads by hand. No Dukascopy data in fixtures (synthetic look-alike files only).
+- **D-021 XM time offset.** Proven for raw dates from 2015-06-28: UTC+2 in winter, UTC+3 during EU summer time. Strength medium (session anchors only). Bars before 2015-06-28 are not proven and are left out of the proven snapshots.
+- **D-022 Bar request cap.** Ask MT5 for at most 1,000,000 bars; the terminal rejects 10,000,000 (its "Unlimited" setting) with "Invalid params". `hit_bar_limit` = returned ≥ requested.
+- **D-023 Forming bar.** Always drop the last bar from `copy_rates_from_pos` (it may still be forming). On weekends this drops one complete bar; accepted (fail closed).
+- **D-024 Symbol.** XM demo uses `GOLD` (not `GOLD#`). Auto pick order: GOLD, GOLD#, XAUUSD, XAUUSD#; else ask for `--symbol`. Symbols are never added to Market Watch by code.
+- **D-025 Spread cost.** The MT5 bar `spread` field is the lowest spread of the bar (115/115 hours vs ticks). M2 must use at least bar spread × 1.12 (measured mean tick / bar), plus stress.
+- **D-026 Fixtures.** Committed: one real XM GOLD H1 slice (2024-02-25..2024-05-04, 1,127 bars, covers US and EU DST start) and the symbol specs (no account data).
+
+### Assumptions
+- A-003 Gold's daily pause is 17:00–18:00 New York and the week opens Sunday 18:00 New York (CME/OTC convention). The session-anchor proof depends on it.
+- A-004 The PC clock is synced (needed only for the live tick check).
+
+### Risks / known limits
+- R-006 Time proof is medium strength until a reference feed (Dukascopy) or a live tick check confirms it.
+- R-007 XM "H1" before 2013 is daily-only; before mid-2015 the offset is unproven. Usable history is about 11.5 years.
+- R-008 The spread uplift (1.12×) was measured on one week in December 2026; it may differ in fast markets.
+- R-009 XM history can change (broker re-writes). Snapshots are immutable, so a re-download is a new snapshot to compare.
+
 ## 2026-12-12 — M0 (local thread, Windows PC)
 
 ### Decisions
