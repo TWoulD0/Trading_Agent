@@ -45,6 +45,7 @@ from ai_trader.agents.bundle import BundleSpec, git_commit, save_bundle
 from ai_trader.agents.config import PPOConfig
 from ai_trader.agents.ensemble import MIN_MEMBERS, ensemble_act
 from ai_trader.agents.evaluate import ActFn, evaluate_span, stress_agent
+from ai_trader.dashboard.live_log import write_run_plan
 from ai_trader.environments.market_data import CostConfig
 from ai_trader.environments.specs import AccountSpec, SymbolSpec
 from ai_trader.environments.trading_env import (
@@ -121,7 +122,8 @@ def ppo_trainer(data: EnvData, train: Span, validation: Span, *, seed: int, out_
                     'Install it with: pip install -e ".[dev,rl]"') from exc
 
     info = ppo.train_seed(data, train, validation, seed=seed, out_dir=out_dir,
-                          env_cfg=cfg.env, randomize=cfg.randomize, ppo=cfg.ppo)
+                          env_cfg=cfg.env, randomize=cfg.randomize, ppo=cfg.ppo,
+                          experiment=cfg.name)
     best = out_dir / ppo.BEST_FILE
     return Trained(act=ppo.load_act(best), model_file=best, info=info)
 
@@ -214,6 +216,9 @@ def run_experiment(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
     curves: dict[str, pd.Series] = {}
     actions_val: list[np.ndarray] = []
     acts: list[ActFn] = []
+    done: dict[int, dict[str, Any]] = {}
+    write_run_plan(out_dir, experiment=cfg.name, seeds=cfg.seeds, done=done,
+                   validation=sp.validation)
     for seed in cfg.seeds:
         sdir = out_dir / f"seed_{seed}"
         logger.info("seed %d: training", seed)
@@ -250,8 +255,37 @@ def run_experiment(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
         curves[f"seed_{seed}"] = equity_series(val["run"])
         actions_val.append(val["actions"])
         acts.append(tr.act)
+        done[seed] = {k: entry["validation"][k] for k in ("sharpe", "net_profit",
+                                                          "max_drawdown", "trades")}
+        write_run_plan(out_dir, experiment=cfg.name, seeds=cfg.seeds, done=done,
+                       validation=sp.validation)
     ens = _ensemble_entry(acts, cfg, data, validation=sp.validation, pp=pp,
                           raw_inputs=raw_inputs, curves=curves, trial_log=trial_log)
+    across, comparison = _across_seeds(seeds_out, bench)
+    report = {
+        "experiment_version": EXPERIMENT_VERSION,
+        "created_utc": datetime.now(UTC).isoformat(),
+        "name": cfg.name, "config_hash": cfg.config_hash(), "config": asdict(cfg),
+        "source": source, "data_id": pp.did, "git_commit": commit,
+        "input_version": inputs.version, "input_list_hash": list_hash,
+        "splits": sp.to_dict(), "sealed_test_used": False,
+        "seeds": seeds_out,
+        "across_seeds": across | {"action_agreement": seed_agreement(actions_val)},
+        "ensemble": ens,
+        "validation_screen": validation_screen(
+            ens, bench["best_active_sharpe"] if bench else None),
+        "benchmarks_validation": bench, "comparison": comparison,
+        "trials_logged": trial_log.count() if trial_log is not None else None,
+    }
+    write_experiment_report(report, curves, out_dir)
+    write_run_plan(out_dir, experiment=cfg.name, seeds=cfg.seeds, done=done,
+                   phase="finished", validation=sp.validation)
+    return report
+
+
+def _across_seeds(seeds_out: list[dict[str, Any]], bench: dict[str, Any] | None
+                  ) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Spread across seeds and the comparison with the pass mark and the benchmarks."""
     vs = [s["validation"]["sharpe"] for s in seeds_out]
     vn = [s["validation"]["net_profit"] for s in seeds_out]
     ts = [s["train"]["sharpe"] for s in seeds_out]
@@ -268,25 +302,9 @@ def run_experiment(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
         "profitable_seeds_validation": sum(n > 0 for n in vn),
         "note": "information only; the gates run once on the sealed test in M5",
     }
-    report = {
-        "experiment_version": EXPERIMENT_VERSION,
-        "created_utc": datetime.now(UTC).isoformat(),
-        "name": cfg.name, "config_hash": cfg.config_hash(), "config": asdict(cfg),
-        "source": source, "data_id": pp.did, "git_commit": commit,
-        "input_version": inputs.version, "input_list_hash": list_hash,
-        "splits": sp.to_dict(), "sealed_test_used": False,
-        "seeds": seeds_out,
-        "across_seeds": {"validation_sharpe": _spread(vs), "validation_net": _spread(vn),
-                         "train_sharpe": _spread(ts), "g6_stress_net": _spread(g6),
-                         "action_agreement": seed_agreement(actions_val)},
-        "ensemble": ens,
-        "validation_screen": validation_screen(
-            ens, bench["best_active_sharpe"] if bench else None),
-        "benchmarks_validation": bench, "comparison": comparison,
-        "trials_logged": trial_log.count() if trial_log is not None else None,
-    }
-    write_experiment_report(report, curves, out_dir)
-    return report
+    across = {"validation_sharpe": _spread(vs), "validation_net": _spread(vn),
+              "train_sharpe": _spread(ts), "g6_stress_net": _spread(g6)}
+    return across, comparison
 
 
 def _ensemble_entry(acts: list[ActFn], cfg: ExperimentConfig, data: EnvData, *,

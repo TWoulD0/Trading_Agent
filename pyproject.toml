@@ -38,6 +38,10 @@ ai-trader = "ai_trader.cli.main:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# The live training viewer's page (M6 extension): HTML, CSS and JS served on 127.0.0.1.
+[tool.setuptools.package-data]
+"ai_trader.dashboard" = ["static/*.html", "static/*.css", "static/*.js"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"

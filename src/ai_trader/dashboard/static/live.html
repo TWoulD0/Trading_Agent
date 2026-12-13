@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Trader · Live training (SIMULATED)</title>
+<link rel="stylesheet" href="/live.css">
+<script src="/live.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true">◆</span>
+    <div>
+      <div class="title">AI Trader · Live training</div>
+      <div class="sub">PPO agent learning on past gold prices (XAU/USD)</div>
+    </div>
+  </div>
+  <span class="sim-badge" title="Every number on this page comes from a backtest on past data.">SIMULATED</span>
+  <div class="spacer"></div>
+  <span id="conn" class="pill pill-wait"><span class="dot"></span><span id="conn-text">Connecting…</span></span>
+  <label class="run-pick">Run
+    <select id="run-select" aria-label="Training run"></select>
+  </label>
+</header>
+
+<div class="notice">
+  <strong>Practice only.</strong> The AI is trained and tested on past prices. No real money,
+  no orders, no MetaTrader connection. This page only reads files on this computer.
+</div>
+
+<main>
+  <section id="empty" class="card empty" hidden>
+    <h2>No training run found yet</h2>
+    <p>Start a training run in another window, for example:</p>
+    <pre>python -m ai_trader train ppo --fixture --seeds 0</pre>
+    <p class="muted">This page checks again every few seconds.</p>
+  </section>
+
+  <div id="content" hidden>
+    <section class="kpis" aria-label="Key numbers">
+      <div class="kpi kpi-wide" title="How far training is. Training may stop early if the AI stops improving.">
+        <div class="k-label">Training progress</div>
+        <div class="k-value" id="k-progress">–</div>
+        <div class="bar"><div id="k-progress-bar"></div></div>
+        <div class="k-note" id="k-progress-note">–</div>
+      </div>
+      <div class="kpi" title="Sharpe ratio on validation data the AI never trained on. Higher is better. The pass mark is 0.70.">
+        <div class="k-label">Test score (Sharpe)</div>
+        <div class="k-value" id="k-sharpe">–</div>
+        <div class="k-note" id="k-sharpe-note">waiting for first test</div>
+      </div>
+      <div class="kpi" title="Simulated profit or loss on the validation period after spread, slippage and swap. Start balance 10,000 USD.">
+        <div class="k-label">Simulated profit</div>
+        <div class="k-value" id="k-net">–</div>
+        <div class="k-note" id="k-net-note">after costs</div>
+      </div>
+      <div class="kpi" title="Largest drop from a high point of the account, in the latest test.">
+        <div class="k-label">Max drawdown</div>
+        <div class="k-value" id="k-dd">–</div>
+        <div class="k-note" id="k-dd-note">largest fall</div>
+      </div>
+      <div class="kpi" title="Number of simulated trades in the latest test and the share of time with an open position.">
+        <div class="k-label">Trades</div>
+        <div class="k-value" id="k-trades">–</div>
+        <div class="k-note" id="k-trades-note">–</div>
+      </div>
+      <div class="kpi" title="The best test so far. This checkpoint is the one that is kept.">
+        <div class="k-label">Best test so far</div>
+        <div class="k-value" id="k-best">–</div>
+        <div class="k-note" id="k-best-note">–</div>
+      </div>
+    </section>
+
+    <section class="row">
+      <div class="card story">
+        <h2>What is the AI doing?</h2>
+        <div id="story"></div>
+        <div class="mix-block">
+          <div class="mix-row"><span class="mix-name">While practicing</span><div class="mix" id="mix-train"></div></div>
+          <div class="mix-row"><span class="mix-name">In the latest test</span><div class="mix" id="mix-val"></div></div>
+          <div class="mix-legend">
+            <span><i class="sw sw-flat"></i>Flat (no position)</span>
+            <span><i class="sw sw-long"></i>Long (bets price goes up)</span>
+            <span><i class="sw sw-short"></i>Short (bets price goes down)</span>
+          </div>
+        </div>
+        <div id="seeds" class="seeds" hidden></div>
+      </div>
+    </section>
+
+    <section class="card chart-card">
+      <div class="chart-head">
+        <div>
+          <h2>Gold price and the AI's simulated trades</h2>
+          <div class="muted" id="chart-sub">Validation period (data the AI never trained on)</div>
+        </div>
+        <div class="controls">
+          <label>Show trades of
+            <select id="which">
+              <option value="latest">the latest test</option>
+              <option value="best">the best test</option>
+            </select>
+          </label>
+          <label>Zoom
+            <select id="range">
+              <option value="all">whole period</option>
+              <option value="2160">last 3 months</option>
+              <option value="720">last month</option>
+              <option value="120">last week</option>
+              <option value="custom-none" hidden>custom</option>
+            </select>
+          </label>
+        </div>
+      </div>
+      <div class="legend">
+        <span><i class="mk mk-long"></i>Buy (long) entry</span>
+        <span><i class="mk mk-short"></i>Sell (short) entry</span>
+        <span><i class="ln ln-win"></i>Trade closed in profit</span>
+        <span><i class="ln ln-loss"></i>Trade closed at a loss</span>
+        <span class="muted">Scroll to zoom · drag to move · double-click to reset</span>
+      </div>
+      <div class="canvas-wrap price-wrap"><canvas id="price" aria-label="Price chart with simulated trades"></canvas>
+        <div class="tip" id="price-tip" hidden></div></div>
+      <div class="sub-title">Simulated account value (USD)</div>
+      <div class="canvas-wrap equity-wrap"><canvas id="equity" aria-label="Simulated account value"></canvas>
+        <div class="tip" id="equity-tip" hidden></div></div>
+    </section>
+
+    <section class="grid3">
+      <div class="card">
+        <h3 title="Each dot is one test on validation data. The dashed line is the pass mark 0.70.">Test score after each check</h3>
+        <div class="canvas-wrap small"><canvas id="c-sharpe"></canvas><div class="tip" hidden></div></div>
+      </div>
+      <div class="card">
+        <h3 title="Simulated profit on validation data at each check, after costs.">Simulated profit after each check</h3>
+        <div class="canvas-wrap small"><canvas id="c-net"></canvas><div class="tip" hidden></div></div>
+      </div>
+      <div class="card">
+        <h3 title="Average reward per step while practicing on TRAIN data. Going up means it is learning the practice data (not proof of an edge).">Practice reward (TRAIN)</h3>
+        <div class="canvas-wrap small"><canvas id="c-reward"></canvas><div class="tip" hidden></div></div>
+      </div>
+    </section>
+
+    <section class="advanced">
+      <details>
+        <summary>Advanced: PPO training numbers</summary>
+        <p class="muted">From the latest PPO update. Losses go up and down; watch for a stable approx KL (below about 0.05) and explained variance above 0.</p>
+        <div id="adv-stats"></div>
+      </details>
+      <details>
+        <summary>Advanced: every validation check</summary>
+        <div id="adv-checks"></div>
+      </details>
+      <details>
+        <summary>Advanced: simulated trades of the shown test</summary>
+        <p class="muted">Newest first, up to 200. Prices are fill prices (spread and slippage included).</p>
+        <div id="adv-trades"></div>
+      </details>
+      <details>
+        <summary>Advanced: training settings</summary>
+        <div id="adv-config"></div>
+      </details>
+      <details>
+        <summary>Glossary (simple words)</summary>
+        <dl class="gloss">
+          <dt>TRAIN / validation</dt><dd>TRAIN is the past data the AI practices on. Validation is later data it never practices on; it is the honest test.</dd>
+          <dt>Step</dt><dd>One decision in practice. Training runs up to a fixed number of steps.</dd>
+          <dt>Test (check)</dt><dd>Every few steps the AI is frozen and tested on the whole validation period.</dd>
+          <dt>Sharpe</dt><dd>Return divided by how bumpy it was, per year. Above 0.70 is our pass mark; below 0 means it lost money.</dd>
+          <dt>Drawdown</dt><dd>How far the account fell from its highest point.</dd>
+          <dt>Long / short / flat</dt><dd>Long wins if gold goes up, short wins if gold goes down, flat means no position.</dd>
+          <dt>Early stop</dt><dd>If several tests in a row do not beat the best one, training stops and keeps the best.</dd>
+          <dt>Seed</dt><dd>A different random start. Good results must repeat across seeds, not only in one.</dd>
+          <dt>SIMULATED</dt><dd>A backtest on past prices with realistic costs. Not real trading.</dd>
+        </dl>
+      </details>
+    </section>
+  </div>
+</main>
+<footer>
+  <span>Read-only viewer · nothing on this page can place orders · </span><span id="foot-run"></span>
+</footer>
+</body>
+</html>
