@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from ai_trader.config import AppConfig
 from ai_trader.data import pipeline
@@ -66,15 +67,10 @@ def run_mt5_crosscheck(config: AppConfig, symbol: str) -> int:
     return EXIT_OK if result["passed"] else EXIT_FAIL
 
 
-def run_fixture(fixtures: Path, seed: int) -> int:
-    """Offline demo run: proves the simulator runs end to end on real XM bars."""
-    import pandas as pd  # noqa: PLC0415
-
+def load_fixture_bars(fixtures: Path) -> pd.DataFrame:
+    """The committed XM H1 fixture with UTC times from the M1 offset proof."""
     from ai_trader.data import timezone as tz  # noqa: PLC0415
     from ai_trader.data.bars import apply_offsets, empty_offsets  # noqa: PLC0415
-    from ai_trader.environments.market_data import CostConfig, prepare_market_data  # noqa: PLC0415
-    from ai_trader.environments.simulator import Simulator, run_targets  # noqa: PLC0415
-    from ai_trader.environments.specs import load_symbol_spec  # noqa: PLC0415
 
     raw = pd.read_csv(fixtures / "xm_gold_h1_2024-02-25_2024-05-04_raw.csv",
                       parse_dates=["time_raw"])
@@ -91,10 +87,20 @@ def run_fixture(fixtures: Path, seed: int) -> int:
     proof = tz.fit_rule_to_weeks(bars, [(w.week, w.best_lag) for w in weeks if w.clear],
                                  len(weeks))
     if proof.status != "proven":
-        logger.error("fixture offset not proven: %s", proof.reason)
-        print(f"offset not proven: {proof.reason}")
-        return EXIT_FAIL
-    bars = apply_offsets(bars, tz.offsets_for(bars, proof))
+        msg = f"fixture offset not proven: {proof.reason}"
+        logger.error(msg)
+        raise ValueError(msg)
+    return apply_offsets(bars, tz.offsets_for(bars, proof))
+
+
+def run_fixture(fixtures: Path, seed: int) -> int:
+    """Offline demo run: proves the simulator runs end to end on real XM bars."""
+    from ai_trader.environments.market_data import CostConfig, prepare_market_data  # noqa: PLC0415
+    from ai_trader.environments.simulator import Simulator, run_targets  # noqa: PLC0415
+    from ai_trader.environments.specs import load_symbol_spec  # noqa: PLC0415
+
+    bars = load_fixture_bars(fixtures)
+    n = len(bars)
     spec = load_symbol_spec(fixtures / "xm_gold_specs.json")
     sim = Simulator(prepare_market_data(bars, spec, CostConfig()), spec)
     rng = np.random.default_rng(seed)

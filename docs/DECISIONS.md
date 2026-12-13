@@ -2,6 +2,47 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-13 — M3 (local thread, benchmark report on real data)
+
+No MT5 connection. Only the proven XM H1 snapshot in `datasets/` and the M1 spread profile were read. The sealed test was not used.
+
+### Decisions
+- **D-051 Spread-profile floor in M3 reports.** The first real run stopped (fail closed): 20 H1 bars (2017-03 to 2021-07, all in TRAIN) have spread 0, so D-030 found no spread source. Fix: `eval benchmarks` now passes the M1 XM spread profile (`reports/m1/spread_profile_mt5_xm_GOLD.csv`, column `median`, by UTC weekday and hour) as the D-030 "profile floor", to both the inputs (`spread_atr`) and the simulator, also in the stress runs. This is the rule already written in D-030, not a new cost model. Effect on the whole snapshot: mean cost spread 35.6 → 36.2 points (+2%); the profile is above bar spread × 1.12 on 28% of bars. The command refuses to run if the profile is missing, non-positive, or was built from another snapshot. The report records the profile source.
+- **D-052 Bug fix.** `eval benchmarks` looked for snapshots under `datasets/xm/`; the data pipeline writes `datasets/mt5_xm/`. It now uses the pipeline's constant (test: `tests/unit/test_eval_cmd.py`).
+- **D-053 Real splits (snapshot `20261213T001947Z`, data id `b1e403b4ca8a3ac8`, 67,639 bars, warm-up 459 bars).** TRAIN 2015-07-27 .. 2022-05-09, VALIDATION 2022-05-24 .. 2024-08-26, SEALED TEST 2024-09-10 .. 2026-12-11 (not opened). 12 walk-forward folds. These dates are fixed for M4–M5 (protocol §1).
+- **D-054 Benchmark selection on validation.** trend = EMA 50/200, breakout = Donchian 120, SMC rules = max hold 48, GBM = threshold 0.60. Best active benchmark on validation: **trend** (Sharpe 0.51). 11 trials logged in `reports/trials.jsonl` (of the 300 budget).
+
+### Risks / known limits
+- R-020 Benchmarks are weak on real data. Buy-and-hold lost 101 USD on validation although gold rose 36%: positions are small (0.25% risk, 3 × ATR stop), it was stopped 14 times, and long swap plus spread cost 690 USD. So G3 ("beat buy-and-hold over all folds", buy-and-hold WF Sharpe −0.39) is a low bar; G2 (Sharpe ≥ 0.7 and ≥ best active benchmark) is the hard gate.
+- R-021 The trend benchmark is good on validation (Sharpe 0.51) but bad over all walk-forward folds (−0.43, 33% profitable). One good period, not a stable edge.
+- R-022 SMC rules (−1.07) and GBM (−0.94) lose on validation after costs. GBM trades a lot (663 trades, turnover 509 × balance).
+- R-016 is closed (real-data report ran).
+
+## 2026-12-13 — M3 (cloud thread)
+
+### Decisions
+- **D-050 Owner approval (2026-12-13 02:00 UTC).** The owner chose "Yes, approve both" for the SMC rules (protocol §4, §5) and the gates G1–G9 with the trial budget (protocol §8). `docs/RESEARCH_PROTOCOL.md` is now **frozen**. The gates never change after M4 starts. D-043 and D-048 are approved.
+- **D-040 Where M3 lives.** `src/ai_trader/features/` (inputs, SMC, scaler), `src/ai_trader/benchmarks/` (plan §10 items 1–7), `src/ai_trader/evaluation/` (splits, runner, metrics, stress, gates, trials, report, chart). New command: `python -m ai_trader eval benchmarks [--fixture]`. No order code, no MT5.
+- **D-041 Inputs v1.** 65 inputs in the library, default list `V1_INPUTS` = 48 (market 18, context 8, time 7, SMC 15). Position and account inputs come from the simulator state and are added by the M4 environment. Version `m3-v1`; a list hash is saved with every report.
+- **D-042 Higher timeframes.** H4 and D1 are built from H1 bars on the clock "New York + 7 h" (a trading day ends at the 17:00 New York break; Sunday evening is Monday). Not from broker time, because XM's offset follows EU DST while the gold day follows New York. A higher bar is used only after its last H1 bar has closed. D1 trend uses EMA 10/20 days, H4 uses EMA 20/50 (shorter D1 spans keep the warm-up near 20 trading days).
+- **D-043 SMC rules.** Exact definitions in `docs/RESEARCH_PROTOCOL.md` §4 and `features/smc.py`: swing k = 3, strict on the left and "at least as high" on the right (first of equal tops), confirmed k bars later; BOS/CHoCH on closes; each level breaks once; FVG fill = touch of the far edge; sweeps only against unbroken levels. Order blocks not built (optional). Approved (D-050).
+- **D-044 Splits.** Trading days, 60/20/20, embargo 10 trading days, the warm-up day is dropped. Walk-forward 756 / 126 / 126 trading days inside TRAIN + VALIDATION.
+- **D-045 Sealed test is locked.** The report code refuses any span that reaches the sealed test. Benchmarks are run on it only once, in M5, with the final candidate.
+- **D-046 Benchmark details.** Same simulator, 0.25% risk sizing and 3 × ATR stop for all. Buy-and-hold buys again after a stop. Rule exits (SMC "stop beyond the swing") are decided at a bar close and filled at the next open; the simulator's emergency stop stays on. Each run ends flat. Rows with a missing input keep the position. Tuning grids are fixed in `benchmarks/registry.py`; each tuned variant of benchmarks 4–7 is one trial; the controls (flat, random, buy-and-hold) are not trials.
+- **D-047 Gradient boosting.** scikit-learn `HistGradientBoostingClassifier` (new runtime dependency `scikit-learn>=1.4`, about 120 MB with SciPy; small enough, no approval needed). Triple barrier ±2 ATR, 24 bars, both barriers in one bar = the bad case. Purge: train rows whose label reaches the embargo before the predicted span are dropped.
+- **D-048 Gates and budget (proposal).** Plan defaults G1–G9. Trial budget 300 for M4 + M5; G2 floor +0.1 per started 100 extra trials. G6 stress = spread × 1.5 + 10 points slippage. G3 compares with the simulated buy-and-hold (same risk rules). DSR uses the logged trial count and the variance of their per-day validation Sharpe. Numbers are in a `gate-thresholds` block in the protocol and a test checks the code matches. Approved (D-050).
+- **D-049 Report chart.** A plain SVG (no plotting dependency) plus a CSV table of the same curves.
+
+### Assumptions
+- A-009 Session hours by UTC (Asia 00–08, London 07–16, New York 12–21) are good enough as inputs; they ignore DST on purpose.
+- A-010 The 10-day embargo is longer than any label horizon (24 bars ≈ 1 day). Inputs are causal, so lookback overlap does not leak.
+
+### Risks / known limits
+- R-016 The real-data benchmark report has not run yet (needs the local PC and the proven snapshot). Only the 10-week fixture and synthetic data were used in the cloud.
+- R-017 The sealed test (about autumn 2024 – December 2026) is a strong gold rally. Buy-and-hold will look good there; G2 compares only with active benchmarks, G3 uses walk-forward folds.
+- R-018 The SMC rule benchmark trades rarely (2 trades on the 10-week fixture). It may have too few trades on validation to judge.
+- R-019 Swing levels use the latest confirmed swing even if it is lower than an older one. Simple, but not every SMC style does this.
+
 ## 2026-12-13 — M2 (local thread, MT5 cross-check)
 
 Owner approved a read-only MT5 connection for this check (2026-12-13). Only `order_calc_profit` / `order_calc_margin` were called. No orders, no settings changed.
