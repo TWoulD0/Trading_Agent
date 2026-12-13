@@ -15,8 +15,11 @@ import json
 import logging
 from pathlib import Path
 
+import pandas as pd
+
 from ai_trader.config import AppConfig
 from ai_trader.data import storage
+from ai_trader.data.pipeline import XM_SOURCE
 from ai_trader.environments.specs import load_symbol_spec
 from ai_trader.evaluation.report import ReportConfig, build_report
 from ai_trader.evaluation.trials import TrialLog
@@ -25,7 +28,40 @@ logger = logging.getLogger(__name__)
 
 EXIT_OK = 0
 EXIT_FAIL = 1
-XM_SOURCE = "xm"
+PROFILE_COLUMN = "median"  # D-030 profile floor (D-051)
+
+
+class EvalError(RuntimeError):
+    """Raised when the eval inputs are missing or do not match."""
+
+
+def load_spread_profile(m1_dir: Path, symbol: str, snapshot_id: str) -> pd.Series:
+    """The M1 XM spread profile (points by UTC weekday and hour) of this exact snapshot.
+
+    Fails closed if the profile is missing or was built from another snapshot.
+    """
+    meta_path = m1_dir / "spread_profile.json"
+    csv_path = m1_dir / f"spread_profile_{XM_SOURCE}_{symbol}.csv"
+    if not meta_path.is_file() or not csv_path.is_file():
+        msg = (f"spread profile missing ({csv_path}); run "
+               f"`python -m ai_trader data spread-profile --symbol {symbol}` first")
+        logger.error(msg)
+        raise EvalError(msg)
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if meta.get("xm_snapshot") != snapshot_id:
+        msg = (f"spread profile is from snapshot {meta.get('xm_snapshot')}, "
+               f"not {snapshot_id}; rebuild it")
+        logger.error(msg)
+        raise EvalError(msg)
+    table = pd.read_csv(csv_path)
+    prof = table.set_index(["weekday", "hour"])[PROFILE_COLUMN].astype(float)
+    if prof.isna().any() or (prof <= 0).any():
+        msg = f"spread profile {csv_path} has missing or non-positive cells"
+        logger.error(msg)
+        raise EvalError(msg)
+    return prof
+
+
 FIXTURE_CONFIG = ReportConfig(train_frac=0.6, val_frac=0.2, embargo_days=1,
                               wf_train_days=12, wf_val_days=3, wf_step_days=3)
 
@@ -58,9 +94,14 @@ def run_benchmarks(config: AppConfig, args: argparse.Namespace) -> int:
         bars, manifest = storage.read_snapshot(folder)
         bars = bars.dropna(subset=["time_utc"]).reset_index(drop=True)
         out = config.paths.reports_dir / "m3" / manifest["snapshot_id"]
+        sid = manifest["snapshot_id"]
+        profile = load_spread_profile(config.paths.reports_dir / "m1", args.symbol, sid)
         log = TrialLog(config.paths.reports_dir / "trials.jsonl")
         report = build_report(bars, spec, out, trial_log=log,
-                              source=f"{XM_SOURCE}/{args.symbol}/H1/{manifest['snapshot_id']}")
+                              source=f"{XM_SOURCE}/{args.symbol}/H1/{sid}",
+                              profile_points=profile,
+                              profile_source=f"reports/m1/spread_profile_{XM_SOURCE}_"
+                                             f"{args.symbol}.csv:{PROFILE_COLUMN} ({sid})")
     summary = {
         "out_dir": str(out), "data_id": report["data_id"], "bars": report["bars"],
         "splits": report["splits"], "folds": len(report["folds"]),

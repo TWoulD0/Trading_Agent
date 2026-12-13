@@ -81,14 +81,15 @@ class InputSet:
 
 def build_inputs(bars: pd.DataFrame, point: float, costs: CostConfig | None = None,
                  swing_k: int = DEFAULT_SWING_K,
-                 names: tuple[str, ...] = V1_INPUTS) -> InputSet:
+                 names: tuple[str, ...] = V1_INPUTS, *,
+                 profile_points: pd.Series | None = None) -> InputSet:
     """All inputs for proven-UTC H1 bars. Raw prices never appear in the output."""
     if bars["time_utc"].isna().any():
         raise _fail("inputs need proven UTC times on every bar (plan §7.3)")
     if not pd.DatetimeIndex(bars["time_utc"]).is_monotonic_increasing:
         raise _fail("bars must be sorted by time")
     bars = bars.reset_index(drop=True)
-    spread = cost_spread_points(bars, point, costs or CostConfig())
+    spread = cost_spread_points(bars, point, costs or CostConfig(), profile_points)
     parts = [
         market_inputs(bars, spread, point),
         context_inputs(bars),

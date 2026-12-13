@@ -2,6 +2,22 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-13 — M3 (local thread, benchmark report on real data)
+
+No MT5 connection. Only the proven XM H1 snapshot in `datasets/` and the M1 spread profile were read. The sealed test was not used.
+
+### Decisions
+- **D-051 Spread-profile floor in M3 reports.** The first real run stopped (fail closed): 20 H1 bars (2017-03 to 2021-07, all in TRAIN) have spread 0, so D-030 found no spread source. Fix: `eval benchmarks` now passes the M1 XM spread profile (`reports/m1/spread_profile_mt5_xm_GOLD.csv`, column `median`, by UTC weekday and hour) as the D-030 "profile floor", to both the inputs (`spread_atr`) and the simulator, also in the stress runs. This is the rule already written in D-030, not a new cost model. Effect on the whole snapshot: mean cost spread 35.6 → 36.2 points (+2%); the profile is above bar spread × 1.12 on 28% of bars. The command refuses to run if the profile is missing, non-positive, or was built from another snapshot. The report records the profile source.
+- **D-052 Bug fix.** `eval benchmarks` looked for snapshots under `datasets/xm/`; the data pipeline writes `datasets/mt5_xm/`. It now uses the pipeline's constant (test: `tests/unit/test_eval_cmd.py`).
+- **D-053 Real splits (snapshot `20261213T001947Z`, data id `b1e403b4ca8a3ac8`, 67,639 bars, warm-up 459 bars).** TRAIN 2015-07-27 .. 2022-05-09, VALIDATION 2022-05-24 .. 2024-08-26, SEALED TEST 2024-09-10 .. 2026-12-11 (not opened). 12 walk-forward folds. These dates are fixed for M4–M5 (protocol §1).
+- **D-054 Benchmark selection on validation.** trend = EMA 50/200, breakout = Donchian 120, SMC rules = max hold 48, GBM = threshold 0.60. Best active benchmark on validation: **trend** (Sharpe 0.51). 11 trials logged in `reports/trials.jsonl` (of the 300 budget).
+
+### Risks / known limits
+- R-020 Benchmarks are weak on real data. Buy-and-hold lost 101 USD on validation although gold rose 36%: positions are small (0.25% risk, 3 × ATR stop), it was stopped 14 times, and long swap plus spread cost 690 USD. So G3 ("beat buy-and-hold over all folds", buy-and-hold WF Sharpe −0.39) is a low bar; G2 (Sharpe ≥ 0.7 and ≥ best active benchmark) is the hard gate.
+- R-021 The trend benchmark is good on validation (Sharpe 0.51) but bad over all walk-forward folds (−0.43, 33% profitable). One good period, not a stable edge.
+- R-022 SMC rules (−1.07) and GBM (−0.94) lose on validation after costs. GBM trades a lot (663 trades, turnover 509 × balance).
+- R-016 is closed (real-data report ran).
+
 ## 2026-12-13 — M3 (cloud thread)
 
 ### Decisions

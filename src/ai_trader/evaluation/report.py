@@ -102,12 +102,14 @@ class _Prep:
     embargo_rows: int
     regimes: pd.DataFrame
     did: str
+    profile: pd.Series | None = None
 
 
 def _prepare(bars: pd.DataFrame, spec: SymbolSpec, costs: CostConfig,
-             cfg: ReportConfig) -> _Prep:
+             cfg: ReportConfig, profile: pd.Series | None = None) -> _Prep:
     bars = bars.reset_index(drop=True)
-    inputs = build_inputs(bars, spec.point, costs, swing_k=cfg.swing_k)
+    inputs = build_inputs(bars, spec.point, costs, swing_k=cfg.swing_k,
+                          profile_points=profile)
     times = bars["time_utc"]
     splits = make_splits(times, cfg.train_frac, cfg.val_frac, cfg.embargo_days,
                          first_row=inputs.first_valid_row)
@@ -117,10 +119,11 @@ def _prepare(bars: pd.DataFrame, spec: SymbolSpec, costs: CostConfig,
                                first_row=inputs.first_valid_row)
     rows_per_day = len(bars) / max(1, len(np.unique(times.dt.date)))
     return _Prep(bars=bars, spec=spec, costs=costs, inputs=inputs,
-                 ctx=build_context(bars, inputs), md=prepare_market_data(bars, spec, costs),
+                 ctx=build_context(bars, inputs),
+                 md=prepare_market_data(bars, spec, costs, profile_points=profile),
                  splits=splits, folds=folds,
                  embargo_rows=int(round(cfg.embargo_days * rows_per_day)),
-                 regimes=_regimes(inputs.frame), did=data_id(bars))
+                 regimes=_regimes(inputs.frame), did=data_id(bars), profile=profile)
 
 
 def _run(pp: _Prep, v: Variant, train: Span, span: Span) -> dict[str, Any]:
@@ -157,7 +160,8 @@ def _stress_all(pp: _Prep, results: dict[str, Any]) -> dict[str, Any]:
 
     def make_md(c: CostConfig) -> Any:
         if c not in md_cache:
-            md_cache[c] = prepare_market_data(pp.bars, pp.spec, c)
+            md_cache[c] = prepare_market_data(pp.bars, pp.spec, c,
+                                              profile_points=pp.profile)
         return md_cache[c]
 
     tr, va = pp.splits.train, pp.splits.validation
@@ -180,10 +184,14 @@ def _stress_all(pp: _Prep, results: dict[str, Any]) -> dict[str, Any]:
 
 def build_report(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
                  costs: CostConfig | None = None, cfg: ReportConfig | None = None,
-                 trial_log: TrialLog | None = None, source: str = "") -> dict[str, Any]:
+                 trial_log: TrialLog | None = None, source: str = "",
+                 profile_points: pd.Series | None = None,
+                 profile_source: str = "") -> dict[str, Any]:
+    """Benchmark report. ``profile_points`` is the D-030 spread-profile floor in points,
+    indexed by (UTC weekday, UTC hour)."""
     costs = costs or CostConfig()
     cfg = cfg or ReportConfig()
-    pp = _prepare(bars, spec, costs, cfg)
+    pp = _prepare(bars, spec, costs, cfg, profile_points)
     results: dict[str, Any] = {}
     curves: dict[str, pd.Series] = {}
     for family, variants in FAMILIES.items():
@@ -212,6 +220,7 @@ def build_report(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
         "input_version": pp.inputs.version, "input_list_hash": pp.inputs.list_hash(),
         "warmup_rows": pp.inputs.first_valid_row,
         "config": asdict(cfg), "costs": asdict(costs),
+        "spread_profile": profile_source or None,
         "splits": pp.splits.to_dict(), "sealed_test_used": False,
         "folds": [{"fold": f.number, "train": asdict(f.train),
                    "validation": asdict(f.validation)} for f in pp.folds],
