@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -39,9 +39,8 @@ def run_agent(act: ActFn, data: EnvData, span: Span, *, name: str = "agent",
               config: EnvConfig | None = None, delay_bars: int = 0) -> AgentRun:
     """One deterministic pass over ``span``."""
     cfg = config or EnvConfig()
-    env = TradingEnv(data, span, EnvConfig(episode_bars=None, reward=cfg.reward,
-                                           brakes=cfg.brakes),
-                     randomize=None, delay_bars=delay_bars)
+    env = TradingEnv(data, span, replace(cfg, episode_bars=None), randomize=None,
+                     delay_bars=delay_bars)
     obs, _ = env.reset(seed=0)
     actions: list[int] = []
     done = False

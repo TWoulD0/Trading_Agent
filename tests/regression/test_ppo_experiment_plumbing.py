@@ -56,7 +56,10 @@ def test_experiment_report_bundles_trials_and_benchmarks(bars, tmp_path) -> None
     rep = run_experiment(bars, xm_spec(), out, cfg=cfg, benchmark_report=bench,
                          trial_log=log, source="syn", trainer=scripted_trainer)
     assert rep["sealed_test_used"] is False
-    assert len(rep["seeds"]) == 3 and log.count() == 3
+    # 3 seeds + the M5 majority-vote ensemble of them (one more trial)
+    assert len(rep["seeds"]) == 3 and log.count() == 4
+    assert rep["ensemble"]["members"] == [0, 1, 2]
+    assert rep["validation_screen"]["checks"]  # a benchmark report was given
     test_first = rep["splits"]["test"]["first_day"]
     for s in rep["seeds"]:
         assert s["validation"]["trades"] > 0

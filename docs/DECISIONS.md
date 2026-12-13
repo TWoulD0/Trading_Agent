@@ -2,6 +2,26 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-13 — M5 (cloud thread: experiments, candidate choice, final-test code)
+
+No MT5 connection, no real data, no training in the cloud (PyTorch is PC-only, D-056). The sealed test was not used.
+
+### Decisions
+- **D-068 Fixed M5 experiment list, written before any result** (`docs/M5_PLAN.md`, `agents/presets.py`). Three presets, 5 seeds each, plus each one's ensemble: `m5-a-cost`, `m5-b-every4`, `m5-c-every12`. 18 trials (about 35 of 300 after M5). Not run on purpose: Optuna, LSTM, SAC, behavior cloning, more instruments, input ablation (complexity must earn its place; budget stays small). A preset cannot be changed from the CLI (timesteps, patience, seeds, name are refused with `--preset`).
+- **D-069 Reward cost penalty and decision interval.** `RewardConfig.trade_cost_penalty` (presets: 1.0): the spread, slippage and commission paid in a step are subtracted once more from the reward (`c × k × costs / E_t`). The equity is unchanged, so the account still pays costs once. `EnvConfig.decision_every = k`: one step = k bars with the same target; the risk rules and the stop act on every bar; the reward is the sum over the k bars. Default 1 = M4 behavior (tests prove the same account and rewards).
+- **D-070 Longer patience.** `PPOConfig.min_steps`: no early stop before 25% of the budget; patience 10 checks (M4: 5, and no minimum). Answers R-030.
+- **D-071 Ensemble and validation screen.** Ensemble = majority (> half of the 5 seeds), else flat. It is evaluated on validation with stress tests and logged as one trial (`ppo-ensemble`). Screen (pass only if all): ensemble validation Sharpe ≥ 0.7, ≥ the best active benchmark (0.51), net > 0, G6 stress net > 0. Gate G8's "or the ensemble of all 5 passes" means this screen.
+- **D-072 Candidate rule.** The preset whose ensemble has the highest validation Sharpe (tie: fewer trades). `m5 select` writes `reports/m5/selection.json` once (a second run is refused). Reports must be complete (seeds 0–4, ensemble), from the same data id, and trained with the exact preset settings.
+- **D-073 Sealed test only after a passed screen (recommended; owner card open 2026-12-13).** If the candidate fails the screen, the answer is NO EDGE FOUND and the sealed test stays unused for a later idea. `agents/m5.py` `REQUIRE_SCREEN_FOR_SEALED_TEST = True`. If the owner chooses "always run it once", this constant changes in the same PR.
+- **D-074 Walk-forward for PPO.** The candidate setup is trained again on each of the 12 folds for a fixed number of steps (median best step of its seeds, rounded up to whole rollouts), with a scaler fit on the fold's train window, no checkpoint choice and no early stop; its 5-seed ensemble is scored on the fold window. Not logged as new trials (same setup, nothing chosen). G3 uses the M3 buy-and-hold walk-forward Sharpe.
+- **D-075 The one-time sealed test.** `m5 final` is the only code that builds environment data without the sealed-test lock (`forbid_from = all rows`). Order: all checks (screen, data ids, walk-forward report, trial log, every bundle hash and setup), then the lock file `reports/m5/SEALED_TEST_USED.json` (exclusive create), then the first test bar. Benchmarks on the test use their validation-selected variants; GBM is trained on TRAIN only, like the agent. DSR uses all logged trials. Fixture smoke runs use `reports/m5-fixture/` and never touch the real lock or trial log.
+
+### Risks / known limits
+- R-032 M4 bundles do not load with M5 code: the environment setup has two new fields (`decision_every`, `trade_cost_penalty`), and the bundle refuses any setup difference. M4 is not a candidate (D-067), so no M4 bundle is needed.
+- R-033 Each seed checkpoint is still chosen on validation, and the candidate is chosen among 3 presets on validation, so validation numbers stay optimistic. The screen and the sealed test are the honest checks.
+- R-034 Walk-forward models use linear learning-rate decay over the fixed steps; the main runs decay over the full budget and stop early. Close, not identical.
+- R-035 Run times on the PC are not measured yet. Estimate 30–90 minutes per preset; walk-forward is 60 more trainings (likely several hours). The owner runs these.
+
 ## 2026-12-13 — M4 (cloud thread, first PPO agent: code)
 
 No MT5 connection, no real data, no training in the cloud. The sealed test was not used.

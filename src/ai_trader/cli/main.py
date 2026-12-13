@@ -9,6 +9,7 @@ from pathlib import Path
 from ai_trader.cli.data_cmd import add_data_parser, run_data
 from ai_trader.cli.doctor import run_doctor
 from ai_trader.cli.eval_cmd import add_eval_parser, run_eval
+from ai_trader.cli.m5_cmd import add_m5_parser, run_m5
 from ai_trader.cli.sim_cmd import add_sim_parser, run_sim
 from ai_trader.cli.train_cmd import add_train_parser, run_eval_agent, run_train
 from ai_trader.config import ConfigError, load_config
@@ -40,6 +41,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_sim_parser(sub)
     add_eval_parser(sub)
     add_train_parser(sub)
+    add_m5_parser(sub)
     return parser
 
 
@@ -60,7 +62,7 @@ def main(argv: list[str] | None = None) -> int:
         return run_doctor(config, Path.cwd(), as_json=args.json)
     tools = {"data": (run_data, "data_command"), "sim": (run_sim, "sim_command"),
              "eval": (run_eval, "eval_command"), "train": (run_train, "train_command"),
-             "eval-agent": (run_eval_agent, "command")}
+             "eval-agent": (run_eval_agent, "command"), "m5": (run_m5, "m5_command")}
     if args.command in tools:
         handler, sub_attr = tools[args.command]
         try:

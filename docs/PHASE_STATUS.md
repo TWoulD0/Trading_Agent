@@ -1,13 +1,37 @@
 # Phase status
 
-**Current milestone: M4 — First PPO agent** (master plan §14). Read §9, §10, §11.
+**Current milestone: M5 — Make it better, then the final test** (master plan §14). Read §9, §11 and `docs/M5_PLAN.md`.
 
 M0: done and merged (PR #1, 2026-12-12).
 M1: done and merged (PR #2, 2026-12-13). Still open from M1: the live tick offset check when the market is open (`python -m ai_trader data mt5-tick --symbol GOLD`, expected offset 2).
 M2: done and merged (PR #3, 2026-12-13).
-M3: done and merged (PR #4, 2026-12-13). Results below.
+M3: done and merged (PR #4, 2026-12-13).
+M4: done and merged (PR #5, 2026-12-13). Result: NO EDGE FOUND on validation for PPO v1 (below).
 
-M4 status: **all parts done (draft PR 5). Full 5-seed run on real data done on the PC (2026-12-13). Result: NO EDGE FOUND on validation for PPO v1.** Waiting for owner review and merge (the PR changes `CLAUDE.md`, so the owner merges it). The sealed test stays locked until M5. Training success is not permission to trade.
+M5 status: **cloud part done (code, tests, pre-registered plan). Real-data runs wait for the owner's PC.** The sealed test is still unused.
+
+## M5 exit gate
+
+| Gate item | Status | Evidence |
+|---|---|---|
+| Experiment list fixed before any result | Done (cloud) | `docs/M5_PLAN.md`, `src/ai_trader/agents/presets.py`; D-068 |
+| Cost penalty in the reward, decision interval, longer patience | Done (cloud) | `environments/trading_env.py`, `agents/config.py`, `agents/ppo.py`; `tests/unit/test_m5_env.py` |
+| 5-seed majority ensemble + validation screen | Done (cloud) | `agents/ensemble.py`, `agents/experiment.py`; `tests/unit/test_m5_ensemble_presets.py` |
+| Candidate choice, walk-forward, one-time sealed test, gate report | Code done (cloud); plumbing tested without PPO | `agents/m5.py`, `cli/m5_cmd.py`; `tests/regression/test_m5_flow.py` (scripted rules, **not** PPO), `tests/unit/test_m5_cmd.py` |
+| M5 CLI chain with real PPO on the fixture | Waits for the PC | `tests/integration/test_m5_pipeline.py` (marker `torch`) |
+| 3 presets × 5 seeds on real data | Waits for the PC (long: owner runs) | `docs/M5_PLAN.md` §8 |
+| Candidate chosen by the fixed rule | Waits | `reports/m5/selection.json` |
+| Walk-forward (G3, G7), sealed test once, gate report | Waits (only if the screen passes, D-073) | `reports/m5/final/` |
+| Full trial log | Waits | `reports/trials.jsonl` (17 trials before M5; M5 adds 18) |
+
+## M5 PC steps
+
+1. `git pull`, then `pytest -m "not live"` (includes the PPO and M5 pipeline tests).
+2. `python -m ai_trader train ppo --preset m5-a-cost`, then `m5-b-every4`, then `m5-c-every12` (long; the owner runs them).
+3. `python -m ai_trader m5 select --reports <the three ppo_report.json>`.
+4. Only if the screen passed: `m5 walk-forward` (long), then `m5 final` (once).
+
+# M4 (closed)
 
 ## M4 exit gate
 
