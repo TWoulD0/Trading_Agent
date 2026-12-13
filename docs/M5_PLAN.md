@@ -60,7 +60,7 @@ highest validation Sharpe (tie: fewer trades). The choice is written to
 
 - If that candidate **fails** the screen: the answer is **NO EDGE FOUND**, and the sealed
   test **stays unused** (it can still give an honest test to a later, better idea).
-  The owner decides this rule (D-073; recommended).
+  Owner decision 2026-12-13 (D-073).
 - If it **passes**: walk-forward, then the sealed test once.
 
 ## 6. Walk-forward (gates G3, G7)
