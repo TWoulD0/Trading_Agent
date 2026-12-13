@@ -19,15 +19,17 @@ No MT5 connection, no real data, no training in the cloud. The sealed test was n
 - **D-064 Model bundle.** `model.zip`, `scaler.json`, `bundle.json` (version 1). Load is refused if a file hash differs, or the input list/version/hash, action map, account inputs, environment (reward, brakes), risk, costs, account, symbol spec or data id differ. No override. Gate results are "not run" until M5.
 - **D-065 Pipeline tests.** (a) Planted pattern: synthetic gold that rises in bars opening 00–11 UTC and falls 12–23 UTC (move about 9 × spread); an oracle on the time inputs makes Sharpe > 100 on validation, so a working pipeline must learn it. PPO must reach validation Sharpe > 2 with > 0 net. (b) Random walk: after training, the agent runs on 10 fresh random walks it never saw; the mean net profit must not be significantly above 0 (t < 2). (c) CLI train → bundle → load → evaluate on the XM fixture must give the same validation scores. All three need PyTorch (marker `torch`, `slow`). In the cloud, a scripted rule (not PPO) tests only the plumbing.
 
+- **D-066 Local check (PC, 2026-12-13).** torch 2.15.0+cpu (126.6 MB), stable-baselines3 2.9.2, gymnasium 1.4.0 in `.venv`. `ruff check .` clean; `pytest -m "not live"` 345 passed, 2 deselected (live MT5), 0 skipped, 179 s. The 3 PPO pipeline tests pass (planted pattern 56 s, random walk 51 s, CLI cycle 3 s). Fixture smoke run OK (7 s). Real-data speed check, 1 seed: 212,992 steps in 83 s (about 2,560 steps/s; PPO stops at the end of a 16,384-step rollout). Best validation Sharpe in that short run −0.27 (meaningless, too short). It is logged as trial "speed-check". Full run estimate: about 14 min per seed, about 70 min for 5 seeds plus the importance step (not timed). No MT5 connection, no code change.
+
 ### Assumptions
-- A-011 The PPO test budget (150,000 steps, 4 envs) is enough to learn the planted pattern. Not checked yet (no PyTorch in the cloud). If it fails on the PC, the first thing to check is the budget, then the pipeline.
+- A-011 checked: the PPO test budget (150,000 steps, 4 envs) learns the planted pattern on the PC.
 
 ### Risks / known limits
-- R-023 No PPO code has run yet. `agents/ppo.py` and the three pipeline tests were written in the cloud without PyTorch. The local thread runs them first.
+- R-023 closed: the PPO code and the three pipeline tests ran on the PC (D-066).
 - R-024 Each seed's checkpoint is chosen on validation, so the validation report is optimistic. It is information only; the gates run once on the sealed test in M5.
 - R-025 The agent has risk brakes (daily loss, spread, daily break) that the M3 benchmarks do not have. The comparison is close, not exact.
 - R-026 Real gold H1 ATR makes the 0.25% risk size close to XM's 0.01 lot minimum; some entries may be refused (`below_min_volume`). The report counts rejections.
-- R-027 Training time is not measured yet. Estimate: 2M steps per seed may take about 30–90 minutes on the PC CPU, so 5 seeds take hours. The owner runs it (command in `docs/PHASE_STATUS.md`).
+- R-027 Training time measured (D-066): about 70 minutes for 5 seeds. Over 30 minutes, so the owner starts it.
 
 ## 2026-12-13 — M3 (local thread, benchmark report on real data)
 
