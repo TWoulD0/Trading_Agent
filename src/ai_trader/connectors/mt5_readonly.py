@@ -256,3 +256,30 @@ def copy_bars_range(mt5: Any, symbol: str, timeframe: str, start_raw: datetime,
     if rates is None or len(rates) == 0:
         raise _fail(mt5, f"copy_rates_range({symbol!r}, {timeframe})")
     return rates_to_bars(rates)
+
+
+def calc_profit(mt5: Any, symbol: str, side: int, lots: float, *, price_open: float,
+                price_close: float) -> float:
+    """MT5 ``order_calc_profit``: a pure calculation, it places nothing (plan §8.6)."""
+    if side not in (1, -1):
+        msg = "side must be +1 (buy) or -1 (sell)"
+        logger.error(msg)
+        raise MT5ReadError(msg)
+    kind = mt5.ORDER_TYPE_BUY if side == 1 else mt5.ORDER_TYPE_SELL
+    value = mt5.order_calc_profit(kind, symbol, lots, price_open, price_close)
+    if value is None:
+        raise _fail(mt5, f"order_calc_profit({symbol!r})")
+    return float(value)
+
+
+def calc_margin(mt5: Any, symbol: str, side: int, lots: float, price: float) -> float:
+    """MT5 ``order_calc_margin``: a pure calculation, it places nothing (plan §8.6)."""
+    if side not in (1, -1):
+        msg = "side must be +1 (buy) or -1 (sell)"
+        logger.error(msg)
+        raise MT5ReadError(msg)
+    kind = mt5.ORDER_TYPE_BUY if side == 1 else mt5.ORDER_TYPE_SELL
+    value = mt5.order_calc_margin(kind, symbol, lots, price)
+    if value is None:
+        raise _fail(mt5, f"order_calc_margin({symbol!r})")
+    return float(value)

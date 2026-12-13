@@ -2,6 +2,33 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-13 — M2 (cloud thread)
+
+### Decisions
+- **D-027 Where the simulator lives.** `src/ai_trader/environments/` (specs, market hours, market data, simulator, MT5 cross-check maths) and `src/ai_trader/risk/sizing.py` (stop and sizing). Plain Python engine; the Gymnasium wrapper comes at M4 with the agent (no new dependency now).
+- **D-028 Timing.** Decide at the close of bar t with data up to t. Fill at the open of t+1. Order inside a step: swap → gap stop at the open → target fill → intrabar stop → mark at the close (long at bid, short at ask).
+- **D-029 When a fill is allowed.** Only if bar t+1 opens exactly when bar t closes, and inside market hours (Sun 18:00 – Fri 17:00 New York, daily break 17:00–18:00 New York). Otherwise the position is kept and the reason is logged: `market_closed` (daily break, weekend), `stale_data` (bars missing that the calendar expects, for example a holiday) or `outside_hours`. So the last bar before a break cannot open or close a trade. Stops still fill at the next open (they are server-side in demo).
+- **D-030 Cost spread.** Per bar: `max(bar spread × 1.12, ask−bid at the open if ask prices exist, profile floor, min) × stress`. A bar with no spread source is an error (fail closed). `spread_uplift < 1` or `spread_stress < 1` is rejected. Prices are bid; buys pay the spread.
+- **D-031 Slippage and commission.** Default slippage 5 points (0.05 USD) against us on every fill, stops included. Commission default 0 USD per lot per side (XM standard account). Both are config.
+- **D-032 Swap.** XM GOLD uses swap in points (`swap_mode` 1): money = points × point × contract × lots (−74.84 / +17.79 USD per lot per night in the fixture). Charged at each **server** midnight (`time_raw`, the broker clock) that a position is held through. Rollovers that end Monday–Friday pay 1×, the day in `swap_rollover3days` (3 = Wednesday) pays 3×, Saturday and Sunday pay 0. So one week = 7 swap days.
+- **D-033 Emergency stop.** 3 × ATR(14) from the entry fill, simple-mean ATR of bars up to t. Long stop fills when bid low ≤ stop; short when ask high (bid high + spread) ≥ stop. A gap through the stop fills at the open (worse price). No take-profit. After a gap stop the same side is not re-entered in that step.
+- **D-034 Sizing.** Lots = min(0.25% of equity / (stop distance × 100), 1.0× equity notional, 50% of free margin / margin per lot, volume max), rounded **down** to the 0.001 step. Below 0.01 lots: no trade (`below_min_volume`, `exposure_cap` or `insufficient_margin`). `risk_fraction` above 0.5% is rejected. `fixed_lots` exists for benchmarks and cost tests and is capped the same way.
+- **D-035 Margin.** MT5 CFD-leverage formula: lots × 100 × price × margin rate / leverage. Defaults leverage 100, margin rate 1.0 are **placeholders** until the local cross-check reads the real values.
+- **D-036 Equity ≤ 0.** Close at the bar close and halt the run (fail closed). No broker stop-out model.
+- **D-037 New commands.** `python -m ai_trader sim fixture-run` (offline demo run on the XM fixture) and `python -m ai_trader sim mt5-crosscheck --symbol GOLD` (local, read-only, calculators only; needs the owner's MT5 OK, already given for read-only in D-015). `connectors/mt5_readonly.py` gained `calc_profit` / `calc_margin` (`order_calc_profit` / `order_calc_margin`, allowed by CLAUDE.md).
+
+### Assumptions
+- A-005 5 points of slippage per fill is enough for H1 market orders on XM GOLD. Not measured yet (only possible in shadow/demo).
+- A-006 The XM demo account has no commission on GOLD.
+- A-007 XM charges swap at 00:00 server time, triple on Wednesday, and charges the Friday rollover once. Swap is not covered by `order_calc_*`; check in demo statements later.
+- A-008 Margin uses the open price given to the calculator (MT5 uses ask for buys and bid for sells).
+
+### Risks / known limits
+- R-010 Leverage and margin rate are guesses until the local cross-check. Sizing is mostly limited by the 0.25% risk rule, so the effect is small, but margin rejections may be wrong.
+- R-011 Holidays are not in the calendar; missing holiday bars count as stale data (hold). Safe, but trades near holidays are skipped.
+- R-012 Spread inside a bar is one number per bar. Fast markets (news) can have wider spreads; stress tests (M3/M4) must raise `spread_stress`.
+- R-013 No partial fills, no requotes, no broker stop-out. The stop is assumed to fill with only the normal slippage.
+
 ## 2026-12-13 — M1 (local thread, Windows PC)
 
 ### Decisions
