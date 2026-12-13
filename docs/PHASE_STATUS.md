@@ -8,7 +8,7 @@ M2: done and merged (PR #3, 2026-12-13).
 M3: done and merged (PR #4, 2026-12-13).
 M4: done and merged (PR #5, 2026-12-13). Result: NO EDGE FOUND on validation for PPO v1 (below).
 
-M5 status: **cloud part done (code, tests, pre-registered plan). PC check done (tests pass, speed measured, D-076, D-077). The three long training runs wait for the owner.** The sealed test is still unused.
+M5 status: **3 presets trained on the PC (D-078). Candidate `m5-c-every12` passed the validation screen (ensemble Sharpe 1.03, but only 20 trades, R-037). Next: walk-forward, then the sealed test once.** Sealed test still unused. The sealed test is still unused.
 
 ## M5 exit gate
 
@@ -20,10 +20,10 @@ M5 status: **cloud part done (code, tests, pre-registered plan). PC check done (
 | Candidate choice, walk-forward, one-time sealed test, gate report | Code done (cloud); plumbing tested without PPO | `agents/m5.py`, `cli/m5_cmd.py`; `tests/regression/test_m5_flow.py` (scripted rules, **not** PPO), `tests/unit/test_m5_cmd.py` |
 | M5 CLI chain with real PPO on the fixture | Pass (PC, 125 s) | `tests/integration/test_m5_pipeline.py` (marker `torch`); full offline suite 372 passed, 0 skipped (D-076) |
 | Speed check per preset | Done (PC) | D-077: A about 0.9–1.6 h, B about 0.5–0.9 h, C about 0.4–0.7 h for 5 seeds |
-| 3 presets × 5 seeds on real data | Waits for the PC (long: owner runs) | `docs/M5_PLAN.md` §8 |
-| Candidate chosen by the fixed rule | Waits | `reports/m5/selection.json` |
+| 3 presets × 5 seeds on real data | Done (PC, 2026-12-13, 71 min total) | D-078; runs 20261213T153336Z, 20261213T160948Z, 20261213T163121Z (local only) |
+| Candidate chosen by the fixed rule | Done: `m5-c-every12`, screen passed | D-078; `reports/m5/selection.json` |
 | Walk-forward (G3, G7), sealed test once, gate report | Waits (only if the screen passes, D-073) | `reports/m5/final/` |
-| Full trial log | Waits | `reports/trials.jsonl` (17 trials before M5; M5 adds 18) |
+| Full trial log | 35 trials after the 3 presets (walk-forward adds none) | `reports/trials.jsonl` (17 trials before M5; M5 adds 18) |
 
 ## M5 PC steps
 

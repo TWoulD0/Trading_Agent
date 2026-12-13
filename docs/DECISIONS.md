@@ -18,7 +18,20 @@ No MT5 connection. No long training. The sealed test was not used. No trial was 
 
   All three together: about 1.8–3.2 hours, plus a few minutes per preset for the ensemble and stress tests. Each is over 30 minutes, so the owner starts them. Earliest stop = first check is the best, then 10 checks without improvement (patience 10), never before `min_steps`.
 
+- **D-078 M5 runs (PC, owner asked Claude to run them while away, 2026-12-13 15:33–16:44 UTC).** `python -m ai_trader train ppo --preset ...` for A, B, C, one after another, then `m5 select`. Runs `20261213T153336Z` (A, 36 min), `20261213T160948Z` (B, 22 min), `20261213T163121Z` (C, 13 min); data id `b1e403b4ca8a3ac8`. Trial log now 35 lines (17 + 18). Sealed test not used. Results on VALIDATION (optimistic: checkpoints and candidate chosen on validation):
+
+  | Preset | Ensemble Sharpe | Ensemble net USD | Ensemble trades | Median seed Sharpe | Profitable seeds | Screen |
+  |---|---:|---:|---:|---:|---:|---|
+  | `m5-a-cost` | 0.66 | 163 | 52 | 0.28 | 4 of 5 | fail (Sharpe < 0.7) |
+  | `m5-b-every4` | 0.58 | 168 | 82 | 0.47 | 5 of 5 | fail (Sharpe < 0.7) |
+  | `m5-c-every12` | **1.03** | 175 | 20 | 0.98 | 5 of 5 | **pass** (all 4 checks) |
+
+  Candidate by the fixed rule (D-072): **`m5-c-every12`**, written to `reports/m5/selection.json`. C seeds: validation Sharpe 0.98, 1.04, 1.07, 0.93, 0.33; best steps 250k, 150k, 250k, 50k, 200k (median 200k decisions); about 2–2.5 minutes of training per seed. Next by the plan: walk-forward (G3, G7), then the sealed test once.
+- **D-079 How the long run was started.** A PowerShell script in `artifacts/m5_run/` (not committed), started with `Win32_Process.Create` so it does not stop when Claude's tool call ends, with logs in `artifacts/m5_run/*.log`. Two first tries ended within a minute with no trial logged: the first was stopped together with the tool call, and in the second, PowerShell 5.1 `ErrorActionPreference = Stop` treated Python's log lines on stderr as errors. Fixed with `cmd /c ... > log 2>&1`.
+
 ### Risks / known limits
+- R-037 The C ensemble made only **20 trades** on validation (exposure 2.6%, mostly short, net +175 USD = 1.7% over the validation period). The Sharpe of 1.03 rests on a very small sample; the seeds alone trade 46–113 times, and the majority vote is mostly flat. Walk-forward and the sealed test must confirm it. Treat it as a lead, not an edge.
+- R-038 Training times were far below the D-077 estimate (early stop and fewer steps than the maximum; most wall time is data prep, evaluation, stress tests and importance, not PPO steps).
 - R-035 updated: preset times are now measured (D-077). Walk-forward (only if the screen passes) is 12 folds × 5 seeds = 60 trainings of the candidate's median best step count: roughly 2–4 hours for B or C, up to about 10 hours for A. Not measured.
 - R-036 A helper script that uses subprocess environments on Windows needs an `if __name__ == "__main__":` guard, or it hangs. The project CLI (`python -m ai_trader ...`) is fine; only ad-hoc scripts are affected (my first speed-check try hung for this reason and was stopped).
 
