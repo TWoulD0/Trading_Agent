@@ -10,6 +10,8 @@ Steps, for the same data, inputs and splits as the benchmark report:
    cases on VALIDATION, and the behavior checks.
 4. Report the median and spread across seeds (never only the best seed), the seed
    agreement, and the comparison with the benchmarks.
+5. (M5) The majority-vote ensemble of all seeds on VALIDATION (one more trial), and the
+   pre-registered validation screen (``validation_screen``, D-071).
 
 **The sealed test is never used.** The environment refuses any span that reaches it.
 The validation comparison is information, not a gate: the gates run once, on the sealed
@@ -41,6 +43,7 @@ from ai_trader.agents.behavior import (
 )
 from ai_trader.agents.bundle import BundleSpec, git_commit, save_bundle
 from ai_trader.agents.config import PPOConfig
+from ai_trader.agents.ensemble import MIN_MEMBERS, ensemble_act
 from ai_trader.agents.evaluate import ActFn, evaluate_span, stress_agent
 from ai_trader.environments.market_data import CostConfig
 from ai_trader.environments.specs import AccountSpec, SymbolSpec
@@ -61,8 +64,9 @@ from ai_trader.risk.sizing import RiskConfig
 
 logger = logging.getLogger(__name__)
 
-EXPERIMENT_VERSION = 1
+EXPERIMENT_VERSION = 2
 PASS_MARK_SHARPE = 0.7  # RESEARCH_PROTOCOL §8 G2 floor (shown for information here)
+ENSEMBLE_RULE = "majority (> half of the seeds), else flat"
 
 
 class ExperimentError(RuntimeError):
@@ -84,6 +88,7 @@ class ExperimentConfig:
     ppo: PPOConfig = field(default_factory=PPOConfig)
     input_names: tuple[str, ...] = V1_INPUTS
     importance: bool = True
+    ensemble: bool = True  # M5: also evaluate the majority-vote ensemble of the seeds
 
     def config_hash(self) -> str:
         d = asdict(self)
@@ -154,6 +159,28 @@ def _spread(vals: list[float]) -> dict[str, float]:
             "max": float(max(vals))}
 
 
+def g6_net(stress: dict[str, Any]) -> float:
+    return float(next(v["net_profit"] for k, v in stress.items() if k.startswith("g6")))
+
+
+def validation_screen(ensemble: dict[str, Any] | None,
+                      best_benchmark_sharpe: float | None) -> dict[str, Any]:
+    """The pre-registered M5 validation screen (D-071) for the ensemble of one setup.
+
+    Pass only if, on VALIDATION with realistic costs: the ensemble Sharpe is >= 0.7 and
+    >= the best active benchmark, its net profit is > 0, and it is still > 0 in the G6
+    cost stress. Missing evidence fails. Information for the selection, not a gate."""
+    checks: dict[str, bool] = {}
+    if ensemble is not None and best_benchmark_sharpe is not None:
+        v = ensemble["validation"]
+        checks = {"sharpe_at_least_0.7": v["sharpe"] >= PASS_MARK_SHARPE,
+                  "sharpe_at_least_best_benchmark": v["sharpe"] >= best_benchmark_sharpe,
+                  "net_profit_positive": v["net_profit"] > 0,
+                  "g6_stress_net_positive": g6_net(ensemble["stress_validation"]) > 0}
+    return {"passed": bool(checks) and all(checks.values()), "checks": checks,
+            "note": "missing evidence fails" if not checks else ""}
+
+
 def run_experiment(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
                    cfg: ExperimentConfig | None = None, costs: CostConfig | None = None,
                    account: AccountSpec | None = None, risk: RiskConfig | None = None,
@@ -186,6 +213,7 @@ def run_experiment(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
     seeds_out: list[dict[str, Any]] = []
     curves: dict[str, pd.Series] = {}
     actions_val: list[np.ndarray] = []
+    acts: list[ActFn] = []
     for seed in cfg.seeds:
         sdir = out_dir / f"seed_{seed}"
         logger.info("seed %d: training", seed)
@@ -221,11 +249,13 @@ def run_experiment(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
         seeds_out.append(entry)
         curves[f"seed_{seed}"] = equity_series(val["run"])
         actions_val.append(val["actions"])
+        acts.append(tr.act)
+    ens = _ensemble_entry(acts, cfg, data, validation=sp.validation, pp=pp,
+                          raw_inputs=raw_inputs, curves=curves, trial_log=trial_log)
     vs = [s["validation"]["sharpe"] for s in seeds_out]
     vn = [s["validation"]["net_profit"] for s in seeds_out]
     ts = [s["train"]["sharpe"] for s in seeds_out]
-    g6 = [next(v["net_profit"] for k, v in s["stress_validation"].items()
-               if k.startswith("g6")) for s in seeds_out]
+    g6 = [g6_net(s["stress_validation"]) for s in seeds_out]
     median_sharpe = statistics.median(vs)
     comparison = {
         "pass_mark_sharpe": PASS_MARK_SHARPE,
@@ -249,6 +279,9 @@ def run_experiment(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
         "across_seeds": {"validation_sharpe": _spread(vs), "validation_net": _spread(vn),
                          "train_sharpe": _spread(ts), "g6_stress_net": _spread(g6),
                          "action_agreement": seed_agreement(actions_val)},
+        "ensemble": ens,
+        "validation_screen": validation_screen(
+            ens, bench["best_active_sharpe"] if bench else None),
         "benchmarks_validation": bench, "comparison": comparison,
         "trials_logged": trial_log.count() if trial_log is not None else None,
     }
@@ -256,10 +289,34 @@ def run_experiment(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
     return report
 
 
+def _ensemble_entry(acts: list[ActFn], cfg: ExperimentConfig, data: EnvData, *,
+                    validation: Span, pp: Any, raw_inputs: pd.DataFrame,
+                    curves: dict[str, pd.Series], trial_log: TrialLog | None
+                    ) -> dict[str, Any] | None:
+    """The majority-vote ensemble of all seeds on VALIDATION (one more trial)."""
+    if not cfg.ensemble or len(acts) < MIN_MEMBERS:
+        return None
+    ea = ensemble_act(acts)
+    val = evaluate_span(ea, data, validation, name="ensemble", config=cfg.env,
+                        regimes=pp.regimes)
+    ens = {"members": list(cfg.seeds), "rule": ENSEMBLE_RULE,
+           "validation": _summary(val["metrics"]),
+           "validation_by_regime": val["metrics"]["by_regime"],
+           "stress_validation": stress_agent(ea, data, validation, config=cfg.env),
+           "behavior": behavior_report(val["run"], val["actions"], raw_inputs, pp.bars)}
+    curves["ensemble"] = equity_series(val["run"])
+    if trial_log is not None:
+        trial_log.add("ppo-ensemble", cfg.name,
+                      {"config_hash": cfg.config_hash(), "seeds": list(cfg.seeds),
+                       "rule": ENSEMBLE_RULE},
+                      pp.did, split="validation", metrics=ens["validation"])
+    return ens
+
+
 def _md(report: dict[str, Any]) -> list[str]:
     sp = report["splits"]
     lines = [
-        f"# PPO validation report (M4): {report['name']}", "",
+        f"# PPO validation report: {report['name']}", "",
         f"- Data: `{report['source']}` id `{report['data_id']}`; inputs "
         f"`{report['input_version']}` (hash `{report['input_list_hash']}`); commit "
         f"`{report['git_commit']}`",
@@ -288,6 +345,16 @@ def _md(report: dict[str, Any]) -> list[str]:
               f"- Profitable seeds on validation: {c['profitable_seeds_validation']} of "
               f"{len(report['seeds'])}",
               f"- Seed action agreement (mean): {a['action_agreement']['mean']:.0%}"]
+    e = report.get("ensemble")
+    if e:
+        v = e["validation"]
+        lines += [f"- Ensemble ({e['rule']}): val net {v['net_profit']:,.2f} USD, Sharpe "
+                  f"{v['sharpe']:.2f}, max DD {v['max_drawdown']:.2%}, trades {v['trades']}, "
+                  f"G6 stress net {g6_net(e['stress_validation']):,.2f}"]
+    scr = report.get("validation_screen")
+    if scr:
+        lines += [f"- Validation screen (D-071): **{'PASS' if scr['passed'] else 'FAIL'}** "
+                  f"{scr['checks'] or scr['note']}"]
     b = report["benchmarks_validation"]
     if b:
         lines += ["", "| Benchmark | Variant | Val Sharpe | Val net USD | Val trades |",

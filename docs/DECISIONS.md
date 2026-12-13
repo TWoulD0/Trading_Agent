@@ -2,6 +2,79 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-13 — M5 (local thread, Windows PC: checks and speed)
+
+No MT5 connection. No long training. The sealed test was not used. No trial was logged.
+
+### Decisions
+- **D-076 Local check (PC, 2026-12-13).** Branch `claude/project-thread-ckizpe` at `0a31874`, torch 2.15.0+cpu, stable-baselines3 2.9.2. `ruff check .`: all checks passed. `pytest -m "not live"`: 372 passed, 2 deselected (live), 0 skipped, 294 s; this includes the PPO pipeline tests and `tests/integration/test_m5_pipeline.py::test_m5_cli_chain_on_the_fixture` (passed, 125 s). No code change was needed.
+- **D-077 Speed check per preset (real data, 1 seed, 2 checkpoints, 8 envs, importance and ensemble off, output in a temp folder, not logged as a trial; it is a timing, not a result).** Time includes data prep and 2 validation checks.
+
+  | Preset | Steps timed | Seconds | Steps/s | Max steps per seed | 5 seeds, no early stop | 5 seeds, earliest possible stop |
+  |---|---:|---:|---:|---:|---:|---:|
+  | `m5-a-cost` | 200,000 | 112.9 | 1,772 | 2,000,000 | about 1.6 h | about 0.9 h (1.1M steps) |
+  | `m5-b-every4` | 100,000 | 65.4 | 1,529 | 1,000,000 | about 0.9 h | about 0.5 h (550k) |
+  | `m5-c-every12` | 50,000 | 51.9 | 964 | 500,000 | about 0.7 h | about 0.4 h (275k) |
+
+  All three together: about 1.8–3.2 hours, plus a few minutes per preset for the ensemble and stress tests. Each is over 30 minutes, so the owner starts them. Earliest stop = first check is the best, then 10 checks without improvement (patience 10), never before `min_steps`.
+
+- **D-078 M5 runs (PC, owner asked Claude to run them while away, 2026-12-13 15:33–16:44 UTC).** `python -m ai_trader train ppo --preset ...` for A, B, C, one after another, then `m5 select`. Runs `20261213T153336Z` (A, 36 min), `20261213T160948Z` (B, 22 min), `20261213T163121Z` (C, 13 min); data id `b1e403b4ca8a3ac8`. Trial log now 35 lines (17 + 18). Sealed test not used. Results on VALIDATION (optimistic: checkpoints and candidate chosen on validation):
+
+  | Preset | Ensemble Sharpe | Ensemble net USD | Ensemble trades | Median seed Sharpe | Profitable seeds | Screen |
+  |---|---:|---:|---:|---:|---:|---|
+  | `m5-a-cost` | 0.66 | 163 | 52 | 0.28 | 4 of 5 | fail (Sharpe < 0.7) |
+  | `m5-b-every4` | 0.58 | 168 | 82 | 0.47 | 5 of 5 | fail (Sharpe < 0.7) |
+  | `m5-c-every12` | **1.03** | 175 | 20 | 0.98 | 5 of 5 | **pass** (all 4 checks) |
+
+  Candidate by the fixed rule (D-072): **`m5-c-every12`**, written to `reports/m5/selection.json`. C seeds: validation Sharpe 0.98, 1.04, 1.07, 0.93, 0.33; best steps 250k, 150k, 250k, 50k, 200k (median 200k decisions); about 2–2.5 minutes of training per seed. Next by the plan: walk-forward (G3, G7), then the sealed test once.
+- **D-079 How the long run was started.** A PowerShell script in `artifacts/m5_run/` (not committed), started with `Win32_Process.Create` so it does not stop when Claude's tool call ends, with logs in `artifacts/m5_run/*.log`. Two first tries ended within a minute with no trial logged: the first was stopped together with the tool call, and in the second, PowerShell 5.1 `ErrorActionPreference = Stop` treated Python's log lines on stderr as errors. Fixed with `cmd /c ... > log 2>&1`.
+
+- **D-080 M5 walk-forward result (PC, owner approved 2026-12-13 20:36 UTC): NO EDGE FOUND.** `python -m ai_trader m5 walk-forward --selection reports\m5\selection.json`, candidate `m5-c-every12`, 12 folds × 5 seeds × 212,992 steps (median best step, rounded up to whole rollouts), run 21:04–22:29 UTC; report `reports/m5/walk_forward_20261213T210413Z.json` (local only). Try 1 (20:36) stopped at fold 5 at 21:03 UTC: all its processes ended at once with no error from our code (cause not found; the PC woke from screen-off at that moment); nothing was written. Try 2 finished.
+
+  | Fold | Period | Net USD | Sharpe | Trades |
+  |---:|---|---:|---:|---:|
+  | 1 | 2018-07 to 2019-01 | 9 | 0.27 | 5 |
+  | 2 | 2019-01 to 2019-07 | −3 | −0.04 | 11 |
+  | 3 | 2019-07 to 2019-12 | −155 | −1.61 | 16 |
+  | 4 | 2020-01 to 2020-06 | −111 | −0.79 | 67 |
+  | 5 | 2020-06 to 2020-12 | 250 | 2.57 | 22 |
+  | 6 | 2020-12 to 2021-06 | −37 | −0.30 | 37 |
+  | 7 | 2021-06 to 2021-12 | −13 | −0.17 | 20 |
+  | 8 | 2021-12 to 2022-06 | −187 | −1.82 | 28 |
+  | 9 | 2022-06 to 2022-12 | 55 | 0.89 | 21 |
+  | 10 | 2022-12 to 2023-06 | −268 | −2.57 | 41 |
+  | 11 | 2023-06 to 2023-11 | 97 | 1.26 | 20 |
+  | 12 | 2023-11 to 2024-05 | −101 | −0.87 | 46 |
+
+  Walk-forward Sharpe (all folds) **−0.41** vs buy-and-hold −0.39 → **G3 fails**. Profitable folds **4 of 12 (33%)**, G7 needs 60% → **G7 fails**. Sum of fold nets about −464 USD. The validation pass (D-078) did not repeat on other periods: it was luck in the selection, as R-033 and R-037 warned. Following D-073, **the sealed test stays unused**; `m5 final` was not run; any use of the sealed test needs a new owner decision. M5 answer: **NO EDGE FOUND** for PPO with these three presets.
+
+### Risks / known limits
+- R-039 The PC connection to Claude dropped twice during long runs (16:36 and 22:07 UTC). The runs themselves are started outside Claude's tool calls (D-079), so the first set and walk-forward try 2 finished anyway. Owner request (2026-12-13): if the connection is cut for more than 15 minutes, tell the owner.
+- R-037 The C ensemble made only **20 trades** on validation (exposure 2.6%, mostly short, net +175 USD = 1.7% over the validation period). The Sharpe of 1.03 rests on a very small sample; the seeds alone trade 46–113 times, and the majority vote is mostly flat. Walk-forward and the sealed test must confirm it. Treat it as a lead, not an edge.
+- R-038 Training times were far below the D-077 estimate (early stop and fewer steps than the maximum; most wall time is data prep, evaluation, stress tests and importance, not PPO steps).
+- R-035 updated: preset times are now measured (D-077). Walk-forward (only if the screen passes) is 12 folds × 5 seeds = 60 trainings of the candidate's median best step count: roughly 2–4 hours for B or C, up to about 10 hours for A. Not measured.
+- R-036 A helper script that uses subprocess environments on Windows needs an `if __name__ == "__main__":` guard, or it hangs. The project CLI (`python -m ai_trader ...`) is fine; only ad-hoc scripts are affected (my first speed-check try hung for this reason and was stopped).
+
+## 2026-12-13 — M5 (cloud thread: experiments, candidate choice, final-test code)
+
+No MT5 connection, no real data, no training in the cloud (PyTorch is PC-only, D-056). The sealed test was not used.
+
+### Decisions
+- **D-068 Fixed M5 experiment list, written before any result** (`docs/M5_PLAN.md`, `agents/presets.py`). Three presets, 5 seeds each, plus each one's ensemble: `m5-a-cost`, `m5-b-every4`, `m5-c-every12`. 18 trials (about 35 of 300 after M5). Not run on purpose: Optuna, LSTM, SAC, behavior cloning, more instruments, input ablation (complexity must earn its place; budget stays small). A preset cannot be changed from the CLI (timesteps, patience, seeds, name are refused with `--preset`).
+- **D-069 Reward cost penalty and decision interval.** `RewardConfig.trade_cost_penalty` (presets: 1.0): the spread, slippage and commission paid in a step are subtracted once more from the reward (`c × k × costs / E_t`). The equity is unchanged, so the account still pays costs once. `EnvConfig.decision_every = k`: one step = k bars with the same target; the risk rules and the stop act on every bar; the reward is the sum over the k bars. Default 1 = M4 behavior (tests prove the same account and rewards).
+- **D-070 Longer patience.** `PPOConfig.min_steps`: no early stop before 25% of the budget; patience 10 checks (M4: 5, and no minimum). Answers R-030.
+- **D-071 Ensemble and validation screen.** Ensemble = majority (> half of the 5 seeds), else flat. It is evaluated on validation with stress tests and logged as one trial (`ppo-ensemble`). Screen (pass only if all): ensemble validation Sharpe ≥ 0.7, ≥ the best active benchmark (0.51), net > 0, G6 stress net > 0. Gate G8's "or the ensemble of all 5 passes" means this screen.
+- **D-072 Candidate rule.** The preset whose ensemble has the highest validation Sharpe (tie: fewer trades). `m5 select` writes `reports/m5/selection.json` once (a second run is refused). Reports must be complete (seeds 0–4, ensemble), from the same data id, and trained with the exact preset settings.
+- **D-073 Sealed test only after a passed screen (owner decision, 2026-12-13 14:50 UTC: "Only if validation looks good").** If the candidate fails the screen, the answer is NO EDGE FOUND and the sealed test stays unused for a later idea. `agents/m5.py` `REQUIRE_SCREEN_FOR_SEALED_TEST = True`.
+- **D-074 Walk-forward for PPO.** The candidate setup is trained again on each of the 12 folds for a fixed number of steps (median best step of its seeds, rounded up to whole rollouts), with a scaler fit on the fold's train window, no checkpoint choice and no early stop; its 5-seed ensemble is scored on the fold window. Not logged as new trials (same setup, nothing chosen). G3 uses the M3 buy-and-hold walk-forward Sharpe.
+- **D-075 The one-time sealed test.** `m5 final` is the only code that builds environment data without the sealed-test lock (`forbid_from = all rows`). Order: all checks (screen, data ids, walk-forward report, trial log, every bundle hash and setup), then the lock file `reports/m5/SEALED_TEST_USED.json` (exclusive create), then the first test bar. Benchmarks on the test use their validation-selected variants; GBM is trained on TRAIN only, like the agent. DSR uses all logged trials. Fixture smoke runs use `reports/m5-fixture/` and never touch the real lock or trial log.
+
+### Risks / known limits
+- R-032 M4 bundles do not load with M5 code: the environment setup has two new fields (`decision_every`, `trade_cost_penalty`), and the bundle refuses any setup difference. M4 is not a candidate (D-067), so no M4 bundle is needed.
+- R-033 Each seed checkpoint is still chosen on validation, and the candidate is chosen among 3 presets on validation, so validation numbers stay optimistic. The screen and the sealed test are the honest checks.
+- R-034 Walk-forward models use linear learning-rate decay over the fixed steps; the main runs decay over the full budget and stop early. Close, not identical.
+- R-035 Run times on the PC are not measured yet. Estimate 30–90 minutes per preset; walk-forward is 60 more trainings (likely several hours). The owner runs these.
+
 ## 2026-12-13 — M4 (cloud thread, first PPO agent: code)
 
 No MT5 connection, no real data, no training in the cloud. The sealed test was not used.

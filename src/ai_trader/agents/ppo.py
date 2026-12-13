@@ -6,7 +6,9 @@
 - Every ``eval_every`` steps the deterministic policy runs over VALIDATION with
   realistic costs. The checkpoint with the best validation Sharpe is kept (never the
   best training reward). Training stops early after ``patience`` evaluations without
-  improvement, or at ``total_timesteps``.
+  improvement (but never before ``min_steps``), or at ``total_timesteps``.
+- ``train_fixed`` (M5 walk-forward): a fixed number of steps, no checkpoint choice and
+  no early stop, so the fold's validation window is not used to pick anything.
 - Observations are already scaled by the TRAIN scaler and the reward is scaled by
   ``RewardConfig.scale``, so ``VecNormalize`` is **not** used (no double scaling).
 
@@ -110,7 +112,8 @@ class ValidationCallback(BaseCallback):
         if self.num_timesteps >= self.next_eval:
             self.next_eval += self.ppo.eval_every
             self._evaluate()
-            if self.no_improve >= self.ppo.patience:
+            if self.no_improve >= self.ppo.patience \
+                    and self.num_timesteps >= self.ppo.min_steps:
                 logger.info("early stop: %d evaluations without improvement",
                             self.no_improve)
                 return False
@@ -161,9 +164,39 @@ def train_seed(data: EnvData, train: Span, validation: Span, *, seed: int, out_d
     result = {"seed": seed, "ppo": asdict(ppo), "steps_done": int(model.num_timesteps),
               "wall_clock_s": wall, "best_step": cb.best_step,
               "best_validation_sharpe": cb.best_sharpe, "validation_history": cb.history,
-              "early_stopped": cb.no_improve >= ppo.patience,
+              "early_stopped": cb.no_improve >= ppo.patience
+              and int(model.num_timesteps) < ppo.total_timesteps,
               "randomize": asdict(randomize) if randomize else None,
               "tensorboard": tb}
     (out_dir / "training.json").write_text(json.dumps(result, indent=2, default=str),
                                            encoding="utf-8")
     return result
+
+
+def train_fixed(data: EnvData, train: Span, *, seed: int, out_file: Path, steps: int,
+                env_cfg: EnvConfig | None = None, randomize: RandomizeConfig | None = None,
+                ppo: PPOConfig | None = None) -> dict[str, Any]:
+    """Train ``steps`` steps on ``train`` and save the final model (walk-forward folds).
+
+    Nothing is chosen on validation data: the fold's validation window is only scored
+    afterwards by the caller."""
+    if steps < 1:
+        logger.error("steps must be positive")
+        raise ValueError("steps must be positive")
+    env_cfg = env_cfg or EnvConfig()
+    ppo = ppo or PPOConfig()
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    venv = make_vec_env(data, train, env_cfg, randomize=randomize, seed=seed,
+                        n_envs=ppo.n_envs, subproc=ppo.subproc)
+    model = PPO("MlpPolicy", venv, learning_rate=_lr(ppo), n_steps=ppo.n_steps,
+                batch_size=ppo.batch_size, n_epochs=ppo.n_epochs, gamma=ppo.gamma,
+                ent_coef=ppo.ent_coef, policy_kwargs={"net_arch": list(ppo.net_arch)},
+                seed=seed, device=ppo.device, verbose=0)
+    t0 = time.monotonic()
+    try:
+        model.learn(total_timesteps=steps, progress_bar=False)
+    finally:
+        venv.close()
+    model.save(str(out_file))
+    return {"seed": seed, "steps_done": int(model.num_timesteps),
+            "wall_clock_s": time.monotonic() - t0}
