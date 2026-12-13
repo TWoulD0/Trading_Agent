@@ -8,7 +8,9 @@ M2: done and merged (PR #3, 2026-12-13).
 M3: done and merged (PR #4, 2026-12-13).
 M4: done and merged (PR #5, 2026-12-13). Result: NO EDGE FOUND on validation for PPO v1 (below).
 
-M5 status: **NO EDGE FOUND (D-080).** Candidate `m5-c-every12` passed the validation screen (D-078) but failed walk-forward: Sharpe −0.41 vs buy-and-hold −0.39 (G3 fail), 4 of 12 folds profitable (G7 needs 60%). The sealed test is still unused (D-073).
+M5: **complete, result NO EDGE FOUND (D-080)** (PR #6, merge pending). Next milestone: M6 (results page).
+
+M5 detail: Candidate `m5-c-every12` passed the validation screen (D-078) but failed walk-forward: Sharpe −0.41 vs buy-and-hold −0.39 (G3 fail), 4 of 12 folds profitable (G7 needs 60%). The sealed test is still unused (D-073).
 
 ## M5 exit gate
 
