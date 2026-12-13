@@ -8,7 +8,7 @@ M2: done and merged (PR #3, 2026-12-13).
 M3: done and merged (PR #4, 2026-12-13).
 M4: done and merged (PR #5, 2026-12-13). Result: NO EDGE FOUND on validation for PPO v1 (below).
 
-M5 status: **cloud part done (code, tests, pre-registered plan). Real-data runs wait for the owner's PC.** The sealed test is still unused.
+M5 status: **cloud part done (code, tests, pre-registered plan). PC check done (tests pass, speed measured, D-076, D-077). The three long training runs wait for the owner.** The sealed test is still unused.
 
 ## M5 exit gate
 
@@ -18,7 +18,8 @@ M5 status: **cloud part done (code, tests, pre-registered plan). Real-data runs 
 | Cost penalty in the reward, decision interval, longer patience | Done (cloud) | `environments/trading_env.py`, `agents/config.py`, `agents/ppo.py`; `tests/unit/test_m5_env.py` |
 | 5-seed majority ensemble + validation screen | Done (cloud) | `agents/ensemble.py`, `agents/experiment.py`; `tests/unit/test_m5_ensemble_presets.py` |
 | Candidate choice, walk-forward, one-time sealed test, gate report | Code done (cloud); plumbing tested without PPO | `agents/m5.py`, `cli/m5_cmd.py`; `tests/regression/test_m5_flow.py` (scripted rules, **not** PPO), `tests/unit/test_m5_cmd.py` |
-| M5 CLI chain with real PPO on the fixture | Waits for the PC | `tests/integration/test_m5_pipeline.py` (marker `torch`) |
+| M5 CLI chain with real PPO on the fixture | Pass (PC, 125 s) | `tests/integration/test_m5_pipeline.py` (marker `torch`); full offline suite 372 passed, 0 skipped (D-076) |
+| Speed check per preset | Done (PC) | D-077: A about 0.9–1.6 h, B about 0.5–0.9 h, C about 0.4–0.7 h for 5 seeds |
 | 3 presets × 5 seeds on real data | Waits for the PC (long: owner runs) | `docs/M5_PLAN.md` §8 |
 | Candidate chosen by the fixed rule | Waits | `reports/m5/selection.json` |
 | Walk-forward (G3, G7), sealed test once, gate report | Waits (only if the screen passes, D-073) | `reports/m5/final/` |

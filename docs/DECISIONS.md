@@ -2,6 +2,26 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-13 — M5 (local thread, Windows PC: checks and speed)
+
+No MT5 connection. No long training. The sealed test was not used. No trial was logged.
+
+### Decisions
+- **D-076 Local check (PC, 2026-12-13).** Branch `claude/project-thread-ckizpe` at `0a31874`, torch 2.15.0+cpu, stable-baselines3 2.9.2. `ruff check .`: all checks passed. `pytest -m "not live"`: 372 passed, 2 deselected (live), 0 skipped, 294 s; this includes the PPO pipeline tests and `tests/integration/test_m5_pipeline.py::test_m5_cli_chain_on_the_fixture` (passed, 125 s). No code change was needed.
+- **D-077 Speed check per preset (real data, 1 seed, 2 checkpoints, 8 envs, importance and ensemble off, output in a temp folder, not logged as a trial; it is a timing, not a result).** Time includes data prep and 2 validation checks.
+
+  | Preset | Steps timed | Seconds | Steps/s | Max steps per seed | 5 seeds, no early stop | 5 seeds, earliest possible stop |
+  |---|---:|---:|---:|---:|---:|---:|
+  | `m5-a-cost` | 200,000 | 112.9 | 1,772 | 2,000,000 | about 1.6 h | about 0.9 h (1.1M steps) |
+  | `m5-b-every4` | 100,000 | 65.4 | 1,529 | 1,000,000 | about 0.9 h | about 0.5 h (550k) |
+  | `m5-c-every12` | 50,000 | 51.9 | 964 | 500,000 | about 0.7 h | about 0.4 h (275k) |
+
+  All three together: about 1.8–3.2 hours, plus a few minutes per preset for the ensemble and stress tests. Each is over 30 minutes, so the owner starts them. Earliest stop = first check is the best, then 10 checks without improvement (patience 10), never before `min_steps`.
+
+### Risks / known limits
+- R-035 updated: preset times are now measured (D-077). Walk-forward (only if the screen passes) is 12 folds × 5 seeds = 60 trainings of the candidate's median best step count: roughly 2–4 hours for B or C, up to about 10 hours for A. Not measured.
+- R-036 A helper script that uses subprocess environments on Windows needs an `if __name__ == "__main__":` guard, or it hangs. The project CLI (`python -m ai_trader ...`) is fine; only ad-hoc scripts are affected (my first speed-check try hung for this reason and was stopped).
+
 ## 2026-12-13 — M5 (cloud thread: experiments, candidate choice, final-test code)
 
 No MT5 connection, no real data, no training in the cloud (PyTorch is PC-only, D-056). The sealed test was not used.
