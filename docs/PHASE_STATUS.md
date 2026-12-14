@@ -1,6 +1,6 @@
 # Phase status
 
-**Current milestone: none open. M6 (optional dashboard) is done with PR #7.** M5 did not pass, so M7 (shadow) and M8 (demo orders) need an explicit owner decision (master plan §14).
+**Current milestone: none open. M6 (optional dashboard) is done with PR #7; the live training dashboard (M6 extension) is in this PR.** M5 did not pass, so M7 (shadow) and M8 (demo orders) need an explicit owner decision (master plan §14).
 
 M0: done and merged (PR #1, 2026-12-12).
 M1: done and merged (PR #2, 2026-12-13). Still open from M1: the live tick offset check when the market is open (`python -m ai_trader data mt5-tick --symbol GOLD`, expected offset 2).
@@ -119,6 +119,26 @@ Walk-forward folds: 12. Trials logged: 11. Gold price on validation: +35.8%.
 | gradient boosting | threshold 0.60 | −420.32 | −0.94 | 6.23% | 663 | −2.16 | 0% | −791.21 |
 
 Best active benchmark on validation: **trend** (Sharpe 0.51). No benchmark is stable across the walk-forward folds. See R-020–R-022.
+
+## M6 extension: live training dashboard (2026-12-13)
+
+Owner asked to watch PPO training live. Command: `python -m ai_trader dashboard --live`, then open `http://127.0.0.1:8765`. Training (`train ppo`) writes the live files by itself. D-094–D-099, R-042–R-045.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Training writes live files (progress, checks, trades, equity) | Done (cloud, recorder) | `tests/unit/test_live_dashboard.py` (real recorder + real simulator runs of a scripted rule on synthetic bars, **not** PPO) |
+| PPO hook writes them during real training | Code done; test needs PyTorch | `tests/integration/test_live_ppo.py` (marker `torch`): run on the PC |
+| A failed write never stops training | Done (cloud) | `test_a_failed_write_is_logged_and_never_stops_training` |
+| Viewer: loopback only, read-only, GET only, no outside loads | Done (cloud) | `test_viewer_*`, `test_page_files_load_nothing_from_outside_and_cannot_trade` |
+| SIMULATED label, no secrets | Done (cloud) | `test_recorder_writes_all_live_files_with_simulated_label`, `test_secret_like_config_values_are_hidden` |
+| Look at it in a browser | Done (cloud, synthetic sample, no console errors) | screenshot shared in the thread |
+| Look at it during a real PPO run | Done (PC, 2026-12-14): 408 passed, 0 skipped; page updated live during a fixture run; 4 small issues fixed (D-100) | PC check |
+
+### PC steps
+
+1. `git pull`, then `pytest -m "not live"` (includes the 2 new `torch` tests).
+2. Window 1: `python -m ai_trader dashboard --live`. Open `http://127.0.0.1:8765`.
+3. Window 2: `python -m ai_trader train ppo --fixture --seeds 0` (short smoke run). The page should show it live.
 
 ## M6 (optional): results dashboard — done (PR #7, 2026-12-13)
 

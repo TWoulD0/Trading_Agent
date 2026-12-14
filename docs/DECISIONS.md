@@ -2,6 +2,25 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-13 — M6 extension (cloud thread, live training dashboard)
+
+Owner asked (2026-12-13) to upgrade the M6 dashboard into a live dashboard to watch PPO training on past data. No MT5, no orders, no new package, SIMULATED only.
+
+### Decisions
+- **D-094 Training writes live files.** `train_seed` (PPO) writes `<seed folder>/live/`: `status.json`, `rollouts.jsonl` (one line per PPO rollout: mean training reward, flat/long/short mix, SB3 `train/*` losses), `progress.jsonl` (one line per validation check), `prices.json` (VALIDATION bid bars, once) and `check_latest.json` / `check_best.json` (simulated trades and equity of the latest and best check; equity thinned to 2,000 points). `run_experiment` writes `live_run.json` (planned seeds, result of each finished seed). Code: `src/ai_trader/dashboard/live_log.py`. The callback only hands numbers over; the validation checks are the same ones that already choose the checkpoint, so training results do not change. `train_fixed` (walk-forward folds) writes no live files.
+- **D-095 Local read-only viewer, standard library only.** `python -m ai_trader dashboard --live` serves one page on `http://127.0.0.1:8765` (`--port`, `--runs <folder>`, default the artifacts folder). It refuses any non-loopback bind address and any request whose `Host` is not 127.0.0.1/localhost/::1 (DNS-rebinding guard). GET/HEAD only (others answer 501). Run ids are matched against runs found on disk; request paths are never opened. Strict Content-Security-Policy (own files only, no outside loads), `no-store`, `nosniff`, no frames. Code: `src/ai_trader/dashboard/live_server.py`, page in `src/ai_trader/dashboard/static/`.
+- **D-096 Live files never stop training.** A failed live write (disk full, a file held open by a reader on Windows) is logged as an error, the recorder turns itself off for that seed, and training goes on. Writes go through a temp file and `os.replace` (retried 5 times on Windows `PermissionError`), so the viewer never reads half a file. A half-written last JSONL line is skipped by the reader; a broken line in the middle is an error.
+- **D-097 The live page uses JavaScript (on purpose).** It must refresh by itself. The JS only GETs `/api/*` from the same local server, builds the page with `textContent` (no `innerHTML`), stores nothing, and has no forms or buttons that do anything except change the view. The static results page (D-090) is unchanged and still has no JavaScript. `tests/safety/` is unchanged; the new test runs the safety scanner rules on the page files.
+- **D-098 Design.** Dark "trading terminal + AI monitor" look. Top: SIMULATED badge, live/finished/stale/failed status, run picker (follows the newest run unless the owner picks one). Key numbers (progress, latest validation Sharpe vs pass mark 0.70, simulated profit after costs, max drawdown, trades, best check), a plain-English "What is the AI doing?" box with the flat/long/short mix and the seeds of the experiment. Price chart (gray candles, colored trade marks: blue ▲ long entry, orange ▼ short entry, green/red line to the exit by result) with zoom, drag and hover details; account value below on the same time axis. Small charts: Sharpe per check, profit per check, training reward. Advanced details (PPO losses, all checks, trade list, settings, glossary) are folded by default.
+- **D-099 Status "stale".** If a training run has no update for 3 minutes, the page says "No update for N min" instead of "Training live".
+- **D-100 PC check fixes (2026-12-14).** PC check passed (ruff clean, 408 passed, 0 skipped, live page updated during a fixture run). Fixed after it: (1) older M4/M5 runs have no live files, so they are not listed; the page now says so and points to the static results page (`python -m ai_trader dashboard`), no back-fill on purpose; (2) `/api/check` and `/api/prices` answer `{"empty": true}` (200) before the first check instead of 404, so the browser shows no red errors (an unknown run is still 404); (3) the run list refreshes its labels when a run's phase changes (it kept "training" after finish); (4) no inline `style` attribute anymore (the page's CSP blocked one); a test now forbids inline styles and scripts in the page files.
+
+### Risks / known limits
+- R-042 The PPO hook (`ValidationCallback` → `LiveRecorder`) needs PyTorch, so it is tested only on the PC: `tests/integration/test_live_ppo.py` (marker `torch`). The cloud tests use the real recorder with real simulator runs of a scripted rule on synthetic bars, not PPO.
+- R-043 Trade marks use fill prices (spread and slippage inside); the candles are bid prices. A long entry can sit slightly above the candle.
+- R-044 Each validation check writes about 0.1–1 MB (trades + equity) and `prices.json` is about 0.5–1 MB on real data, per seed, under `artifacts/` (git-ignored). A new run of the same seed folder clears the old live files.
+- R-045 The "steps per second" and "time left" are rough; early stopping can end training sooner.
+
 ## 2026-12-13 — M6 (cloud thread, results dashboard)
 
 ### Decisions
