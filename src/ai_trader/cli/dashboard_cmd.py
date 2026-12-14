@@ -40,7 +40,8 @@ def run_dashboard(config: AppConfig, args: argparse.Namespace) -> int:
     if args.live:
         runs = args.runs or config.paths.artifacts_dir
         try:
-            serve(runs, args.host, args.port)
+            serve(runs, args.host, args.port,
+                  reports=args.reports or config.paths.reports_dir)
         except (LiveServerError, OSError) as exc:
             logger.error("live viewer failed: %s", exc)
             print(f"live viewer failed: {exc}")

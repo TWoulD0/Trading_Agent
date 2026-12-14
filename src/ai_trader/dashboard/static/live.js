@@ -14,8 +14,9 @@ const C = {
 const S = {
   runs: [], runId: null, run: null, prices: null, pricesKey: null,
   check: null, checkKey: null, which: "latest", view: null, hover: null,
-  lastOk: null, error: null, follow: true,
+  lastOk: null, error: null, follow: true, search: null, searchAt: 0,
 };
+const SEARCH_POLL_MS = 15000;
 
 // ---------- small helpers ---------------------------------------------------------------
 const $ = (id) => document.getElementById(id);
@@ -526,8 +527,82 @@ function renderAdvanced() {
     : "Validation period (data the AI never trained on)";
   setText("chart-sub", sub);
 }
+
+// ---------- automatic search overview (D-122) -------------------------------------------
+function resultText(r) {
+  if (r.status === "failed") return ["stopped with an error", "st-bad"];
+  if (r.status !== "done") {
+    const a = r.agent || {};
+    if (r.status === "walk_forward") return ["passed! walk-forward test running", "st-good"];
+    return [a.agent_now ? `training now: agent ${a.agent_now} of ${a.of}` : (a.phase || "starting"), "st-warn"];
+  }
+  if (r.result === "FINALIST") return ["★ FINALIST (passed everything)", "st-good"];
+  if (r.result === "walk-forward fail") return ["passed validation, failed walk-forward", "st-warn"];
+  return ["did not pass", "st-bad"];
+}
+function seedButtons(r) {
+  const box = el("span");
+  for (const sd of r.seeds || []) {
+    const b = el("button", { class: "seed-btn" + (sd.run_id && sd.run_id === S.runId ? " on" : ""), type: "button",
+      title: sd.run_id ? `Show agent ${sd.seed} of this setup in the chart below` : "No chart for this agent yet" }, String(sd.seed));
+    if (sd.run_id) b.addEventListener("click", () => pickRun(sd.run_id)); else b.disabled = true;
+    box.append(b);
+  }
+  return box;
+}
+function renderSearch() {
+  const box = $("search");
+  const all = (S.search && S.search.searches) || [];
+  if (!all.length) { box.hidden = true; return; }
+  box.hidden = false;
+  const s = all[0];
+  setText("search-sub", `${s.symbol} · plan of ${fmtInt(s.plan_size)} setups · ${fmtInt(s.finished)} finished · about ${fmtInt(s.setups_fit_in_budget)} fit in the trial budget · trials used ${fmtInt(s.trials_logged)} of ${fmtInt(s.trial_budget)} · updated ${(s.updated_utc || "").slice(0, 16).replace("T", " ")} UTC`);
+  const now = $("search-now"); now.textContent = "";
+  const passed = (s.setups || []).filter((r) => r.result === "FINALIST" || r.result === "walk-forward fail").length;
+  const cur = s.current;
+  if (cur) {
+    const a = cur.agent || {};
+    const what = cur.status === "walk_forward" ? "it passed validation; the walk-forward test is running"
+      : a.agent_now ? `agent ${a.agent_now} of ${a.of} is training` : (a.phase || "starting");
+    now.append(el("div", { class: "big" }, `Now: setup ${cur.index} of about ${fmtInt(s.setups_fit_in_budget)} · ${what}`),
+      el("div", { class: "muted" }, cur.label || cur.name));
+  } else {
+    const stop = s.last_stop || {};
+    const why = { plan_done: "every setup has run", budget: "the trial budget is full (your decision needed)", finalist: "a finalist was found",
+      stop_file: "paused with the STOP file", time_limit: "paused (time limit)", setup_limit: "paused (setup limit)", error: "stopped with an error" }[stop.reason] || "not running";
+    now.append(el("div", { class: "big" }, `Search not running: ${why}`));
+  }
+  const verdict = s.finalist ? ["★ A finalist passed validation and walk-forward. The sealed test stays closed until you decide.", "st-good"]
+    : passed ? [`${passed} setup(s) passed validation but failed the walk-forward test. No winner yet.`, "st-warn"]
+    : [`No setup has passed yet (${fmtInt(s.finished)} finished).`, "st-bad"];
+  now.append(el("div", {}, el("span", { class: "st " + verdict[1] }, verdict[0])));
+  const rows = (s.setups || []).slice().reverse().map((r) => {
+    const t = r.team || {};
+    const seeds = (r.seeds || []).filter((x) => isNum(x.net_profit));
+    const prof = seeds.filter((x) => x.net_profit > 0).length;
+    const best = seeds.length ? Math.max(...seeds.map((x) => x.net_profit)) : null;
+    const [txt, cls] = resultText(r);
+    return { now: r.status !== "done" && r.status !== "failed", cells: [String(r.index), r.label || r.name,
+      el("span", { class: "st " + cls }, txt), isNum(t.net_profit) ? fmtUsd(t.net_profit) : "–",
+      isNum(t.sharpe) ? fmt(t.sharpe) : "–", isNum(t.trades) ? fmtInt(t.trades) : "–",
+      seeds.length ? `${prof} of ${seeds.length}` : "–", isNum(best) ? fmtUsd(best) : "–",
+      isNum(r.dsr) ? fmt(r.dsr, 3) : "–", seedButtons(r)] };
+  });
+  const head = ["#", "Setup", "Result", "Team profit", "Team Sharpe", "Team trades", "Agents in profit", "Best agent profit", "DSR (needs 0.95)", "Agents' charts"];
+  const numeric = new Set([0, 3, 4, 5, 6, 7, 8]);
+  const tbl = el("table");
+  tbl.append(el("tr", {}, ...head.map((h, i) => el("th", numeric.has(i) ? { class: "n" } : {}, h))));
+  for (const r of rows) tbl.append(el("tr", r.now ? { class: "now" } : {}, ...r.cells.map((c, i) => el("td", numeric.has(i) ? { class: "n" } : {}, c))));
+  const tb = $("search-table"); tb.textContent = "";
+  tb.append(rows.length ? el("div", { class: "scroll" }, tbl) : el("p", { class: "muted" }, "No setup has started yet."));
+}
+function pickRun(id) {
+  S.runId = id; S.follow = S.runs.length > 0 && id === S.runs[0].id;
+  S.pricesKey = null; S.checkKey = null;
+  refresh().then(() => { const c = $("content"); if (c && !c.hidden) c.scrollIntoView({ behavior: "smooth" }); });
+}
 function render() {
-  renderRuns(); renderConn();
+  renderRuns(); renderConn(); renderSearch();
   const has = !!S.run;
   $("empty").hidden = has || !!S.error;
   $("content").hidden = !has;
@@ -537,6 +612,10 @@ function render() {
 
 // ---------- data loading ----------------------------------------------------------------
 async function refresh() {
+  if (Date.now() - S.searchAt > SEARCH_POLL_MS) {
+    S.searchAt = Date.now();
+    try { S.search = await getJson("/api/search"); } catch (e) { console.error("search overview:", e); S.search = null; }
+  }
   try {
     const runs = await getJson("/api/runs");
     S.runs = runs.runs || [];
@@ -567,7 +646,7 @@ async function refresh() {
 function start() {
   $("run-select").addEventListener("change", () => {
     S.runId = $("run-select").value; S.follow = S.runs.length > 0 && S.runId === S.runs[0].id;
-    S.pricesKey = null; S.checkKey = null; refresh();
+    S.pricesKey = null; S.checkKey = null; S.searchAt = 0; refresh();
   });
   bindPrice();
   for (const id of ["c-sharpe", "c-net", "c-reward"]) bindSmallHover($(id));

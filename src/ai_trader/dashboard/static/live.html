@@ -30,6 +30,17 @@
 </div>
 
 <main>
+  <section id="search" class="card search" hidden>
+    <h2>Automatic search: all setups</h2>
+    <div class="muted" id="search-sub"></div>
+    <div class="search-now" id="search-now"></div>
+    <p class="muted">Only <strong>one agent trains at a time</strong>. Each setup trains 5 agents
+      (seeds 0 to 4) one after another; then the 5 vote as a team. The <strong>team result</strong>
+      decides if a setup passes. Profit is simulated on the validation period (2 years of data the
+      agents never practiced on), after costs, from 10,000 USD. Click a number under "Agents' charts" to
+      see that agent's trades in the chart below.</p>
+    <div id="search-table"></div>
+  </section>
   <section id="empty" class="card empty" hidden>
     <h2>No training run found yet</h2>
     <p>Start a training run in another window, for example:</p>
