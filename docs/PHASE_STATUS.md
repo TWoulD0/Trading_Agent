@@ -1,6 +1,6 @@
 # Phase status
 
-**Current milestone: M5d chart pattern finder. First PC run: NO EDGE FOUND (no candidate passed the TRAIN scan; D-128). It found a time-unit bug in the weekend-gap patterns (fixed, D-128); one more PC run is needed.** It runs in parallel with the M5c automatic edge search (owner OK, 2026-12-14). Both share the trial budget.
+**M5d chart pattern finder: done. Result: NO EDGE FOUND (D-128, D-129).** No pattern passed the TRAIN scan in either PC run; no trial was used (91 of 300). The M5c automatic edge search is still running on the PC. It runs in parallel with the M5c automatic edge search (owner OK, 2026-12-14). Both share the trial budget.
 
 ## M5d: chart pattern finder (2026-12-14)
 
@@ -19,7 +19,7 @@ Owner idea (2026-12-14): "make him read the chart again and again and find thing
 | CLI `patterns run`, `patterns list` | Done (cloud) | `test_cli_patterns_list_and_fixture_smoke` |
 | Real run on gold (1st) | Done (PC, 2026-12-14): **0 eligible, NO EDGE FOUND**, trials 91 → 91 | `reports/patterns/GOLD/20261213T001947Z/` (local only); D-128 |
 | Weekend gaps found 0 trades (pandas 3 microsecond times) | Fixed | D-128; `tests/unit/test_patterns.py::test_weekend_gap_is_found_for_any_time_unit` |
-| Real run on gold (2nd, after the fix) | Pending (PC) | — |
+| Real run on gold (2nd, after the fix) | Done (PC, 2026-12-14): **0 eligible, NO EDGE FOUND**, trials 91 → 91; weekend gaps 29–49 trades (below 300) | D-129 |
 
 ### How to run it (owner, PC, a few minutes, no PyTorch)
 
