@@ -129,3 +129,18 @@ def test_scan_cost_includes_spread_slippage_and_overnight_swap() -> None:
     base = -(30 + 10) * 0.01 / 10.0
     np.testing.assert_allclose(long_r, [base, base - 0.5 / 10.0])  # night: -50 points
     np.testing.assert_allclose(short_r, [base, base + 0.2 / 10.0])  # night: +20 points
+
+
+@pytest.mark.parametrize("unit", ["ns", "us", "ms", "s"])
+def test_weekend_gap_is_found_for_any_time_unit(unit) -> None:
+    """D-128: pandas 3 on the PC stores times in microseconds; the week start must not
+    depend on the unit (the first PC run found 0 weekend gaps)."""
+    bars = synthetic_bars("2022-01-02", "2022-02-01", seed=4)
+    bars["time_utc"] = bars["time_utc"].astype(f"datetime64[{unit}, UTC]")
+    d = pat.pattern_data(bars)
+    weeks = pd.DatetimeIndex(bars["time_utc"])[d.week_start]
+    assert len(weeks) == 4  # 4 Sunday opens after the first week
+    assert (weeks.day_of_week == 6).all()  # Sunday evening UTC
+    ref = pat.pattern_data(synthetic_bars("2022-01-02", "2022-02-01", seed=4))
+    for name in ("weekend_gap_up", "weekend_gap_down", "hour=10", "mon_asia"):
+        np.testing.assert_array_equal(pat.condition(d, name), pat.condition(ref, name))
