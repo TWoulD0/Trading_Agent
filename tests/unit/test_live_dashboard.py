@@ -159,6 +159,17 @@ def test_runs_are_found_and_unknown_ids_are_refused(run_dir: Path) -> None:
     assert live_log.find_runs(run_dir / "missing") == []
 
 
+def test_before_the_first_check_the_api_gives_empty_results_not_errors(tmp_path) -> None:
+    rec = LiveRecorder(tmp_path / "exp" / "seed_0" / live_log.LIVE_DIR, seed=0,
+                       total_steps=10, eval_every=5, patience=1)
+    rec.rollout(1, reward_mean=None, actions={}, stats={})  # no start(), no check yet
+    assert live_log.load_check(tmp_path, SEED0, "latest")["empty"] is True
+    assert live_log.load_check(tmp_path, SEED0, "best")["empty"] is True
+    assert live_log.load_prices(tmp_path, SEED0)["empty"] is True
+    with pytest.raises(live_log.LiveLogError):
+        live_log.load_check(tmp_path, "exp/seed_9", "latest")
+
+
 def test_a_new_start_clears_old_live_files(tmp_path) -> None:
     rec, data, pp = write_fake_run(tmp_path / "exp", checks=2)
     folder = tmp_path / "exp" / "seed_0" / live_log.LIVE_DIR
@@ -253,7 +264,9 @@ def test_viewer_listens_on_loopback_only(tmp_path) -> None:
 def test_page_files_load_nothing_from_outside_and_cannot_trade() -> None:
     files = {n: static_file(n).decode("utf-8") for n in ("live.html", "live.js", "live.css")}
     text = "\n".join(files.values())
-    for bad in ("http://", "https://", "//cdn", "<form", "<iframe", "<input", "<button",
+    # no inline styles or scripts: the page's own CSP would block them
+    for bad in ("style=", "style:", "<style", "onclick", "onload=", "<script>",
+                "http://", "https://", "//cdn", "<form", "<iframe", "<input", "<button",
                 "method:", "XMLHttpRequest", "WebSocket", "eval(", "innerHTML",
                 "localStorage", "javascript:"):
         assert bad not in text, bad

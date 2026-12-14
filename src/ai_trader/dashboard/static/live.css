@@ -60,6 +60,7 @@ main{max-width:1400px;margin:0 auto;padding:16px 20px 32px}
 .mix>div{height:100%;font-size:11px;line-height:16px;color:#0e1014;font-weight:700;padding-left:4px;
   white-space:nowrap;overflow:hidden}
 .mix-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--text-2);padding-left:150px}
+.mix-empty{width:100%;color:var(--text-3)!important;font-weight:400!important}
 .sw{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
 .sw-flat{background:#6c7584}.sw-long{background:var(--long)}.sw-short{background:var(--short)}
 .seeds{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;font-size:12px}

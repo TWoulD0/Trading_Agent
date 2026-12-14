@@ -132,7 +132,7 @@ Owner asked to watch PPO training live. Command: `python -m ai_trader dashboard 
 | Viewer: loopback only, read-only, GET only, no outside loads | Done (cloud) | `test_viewer_*`, `test_page_files_load_nothing_from_outside_and_cannot_trade` |
 | SIMULATED label, no secrets | Done (cloud) | `test_recorder_writes_all_live_files_with_simulated_label`, `test_secret_like_config_values_are_hidden` |
 | Look at it in a browser | Done (cloud, synthetic sample, no console errors) | screenshot shared in the thread |
-| Look at it during a real PPO run | PC step | below |
+| Look at it during a real PPO run | Done (PC, 2026-12-14): 408 passed, 0 skipped; page updated live during a fixture run; 4 small issues fixed (D-100) | PC check |
 
 ### PC steps
 

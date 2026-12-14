@@ -34,6 +34,9 @@
     <h2>No training run found yet</h2>
     <p>Start a training run in another window, for example:</p>
     <pre>python -m ai_trader train ppo --fixture --seeds 0</pre>
+    <p><strong>Only runs started after this update appear here.</strong> Older M4/M5 runs
+      have no live files. See their results on the static results page:
+      <code>python -m ai_trader dashboard</code> (opens <code>reports/dashboard/index.html</code>).</p>
     <p class="muted">This page checks again every few seconds.</p>
   </section>
 
@@ -179,7 +182,7 @@
   </div>
 </main>
 <footer>
-  <span>Read-only viewer · nothing on this page can place orders · </span><span id="foot-run"></span>
+  <span>Read-only viewer · nothing on this page can place orders · only runs started after the live update are listed (older results: <code>python -m ai_trader dashboard</code>) · </span><span id="foot-run"></span>
 </footer>
 </body>
 </html>

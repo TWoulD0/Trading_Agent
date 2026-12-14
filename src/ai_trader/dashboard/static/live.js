@@ -362,15 +362,16 @@ function phaseInfo(st) {
 }
 function renderRuns() {
   const sel = $("run-select");
-  const ids = S.runs.map((r) => r.id).join("|");
-  if (sel.dataset.ids !== ids) {
+  const label = (r) => {
+    const st = r.status || {};
+    const phase = st.phase === "training" && (ageSeconds(st.updated_utc) ?? 0) > STALE_S ? "no update" : (st.phase || "?");
+    return `${st.experiment || "run"} · seed ${st.seed ?? "?"} · ${phase} · ${r.id}`;
+  };
+  const names = S.runs.map((r) => r.id + "=" + label(r)).join("|");
+  if (sel.dataset.names !== names) {
     sel.textContent = "";
-    for (const r of S.runs) {
-      const st = r.status || {};
-      const name = `${st.experiment || "run"} · seed ${st.seed ?? "?"} · ${st.phase || "?"} · ${r.id}`;
-      sel.append(el("option", { value: r.id }, name));
-    }
-    sel.dataset.ids = ids;
+    for (const r of S.runs) sel.append(el("option", { value: r.id }, label(r)));
+    sel.dataset.names = names;
   }
   if (S.runId) sel.value = S.runId;
 }
@@ -418,7 +419,7 @@ function renderKpis() {
 }
 function mixBar(id, mix) {
   const box = $(id); box.textContent = "";
-  if (!mix) { box.append(el("div", { style: "width:100%;background:transparent;color:" + C.text3 }, "no data yet")); return; }
+  if (!mix) { box.append(el("div", { class: "mix-empty" }, "no data yet")); return; }
   for (const [k, col] of [["flat", C.flat], ["long", C.long], ["short", C.short]]) {
     const v = mix[k] || 0; if (v <= 0) continue;
     const d = el("div", { title: `${k}: ${fmtPct(v, 0)}` }, v >= 0.08 ? fmtPct(v, 0) : "");
@@ -548,14 +549,14 @@ async function refresh() {
     const st = S.run.status;
     const pk = S.runId + "|" + st.started_utc;
     if (S.pricesKey !== pk) {
-      try { S.prices = await getJson("/api/prices?id=" + encodeURIComponent(S.runId)); S.pricesKey = pk; S.view = null; }
-      catch (e) { S.prices = null; }
+      const pr = await getJson("/api/prices?id=" + encodeURIComponent(S.runId));
+      S.prices = pr.empty ? null : pr; S.pricesKey = pr.empty ? null : pk; S.view = null;
     }
     const which = S.which === "best" && !S.run.has_best ? "latest" : S.which;
     const ck = pk + "|" + which + "|" + st.checks;
     if (S.checkKey !== ck) {
-      try { S.check = await getJson(`/api/check?id=${encodeURIComponent(S.runId)}&which=${which}`); S.checkKey = ck; }
-      catch (e) { S.check = null; S.checkKey = null; }
+      const c = await getJson(`/api/check?id=${encodeURIComponent(S.runId)}&which=${which}`);
+      S.check = c.empty ? null : c; S.checkKey = ck;
     }
     S.error = null; S.lastOk = Date.now();
   } catch (e) {

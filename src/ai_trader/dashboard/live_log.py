@@ -348,10 +348,11 @@ def load_run(root: Path, run_id: str) -> dict[str, Any]:
 
 
 def load_prices(root: Path, run_id: str) -> dict[str, Any]:
+    """The price bars, or ``{"empty": true}`` before training wrote them."""
     r = get_run(root, run_id)
     p = r.folder / PRICES
     if not p.is_file():
-        raise LiveLogError("no price file yet")
+        return {"empty": True, "label": SIMULATED}
     return _read_json(p)
 
 
@@ -360,6 +361,6 @@ def load_check(root: Path, run_id: str, which: str) -> dict[str, Any]:
         raise LiveLogError("unknown check")
     r = get_run(root, run_id)
     p = r.folder / CHECK_FILES[which]
-    if not p.is_file():
-        raise LiveLogError("no validation check yet")
+    if not p.is_file():  # normal before the first validation check: not an error
+        return {"empty": True, "label": SIMULATED, "which": which}
     return redact(_read_json(p))
