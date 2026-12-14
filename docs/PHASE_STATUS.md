@@ -1,8 +1,32 @@
 # Phase status
 
-**Current milestone: M5c (gold on H4 / D1, last careful try): done. Result: NO EDGE FOUND (D-112).** Gold H1 (M4, M5), EUR/USD H1 (M5b) and gold H4/D1 (M5c) all found no edge. Recommendation: stop the research (D-114). M6 and the live dashboard are merged (PR #7, #8). M7 (shadow) and M8 (demo orders) need an explicit owner decision (master plan §14) and are not proposed.
+**Current milestone: M5c automatic edge search: code done (cloud), waiting for the owner to run it on the PC.** Earlier M5c (gold H4/D1 rules) found NO EDGE FOUND (D-112). The owner asked for an agent that "keeps training until it finds the way"; this is the safe version of that idea (D-115).
 
-## M5c: gold on slower timeframes (2026-12-14)
+## M5c: automatic edge search (2026-12-14)
+
+Owner OK: "ok" to the coordinator's proposal (2026-12-14). Pre-registered in code and in D-116..D-119 before any result. **The search never opens the sealed test.**
+
+| Item | Status | Evidence |
+|---|---|---|
+| Fixed plan: 141 setups (decision every 1/4/12/24 h × cost penalty 0.5/1/2 × inputs all/no-SMC/market+context × entropy 0.005/0.02 × net 64×64/128×128, minus the 3 M5 presets), fixed seeded order, plan hash `1cf05515e68c1818` | Done (cloud) | `src/ai_trader/agents/search.py`; `tests/regression/test_search_flow.py::test_plan_is_fixed_complete_and_skips_the_m5_presets` |
+| Each setup = 5 PPO seeds + ensemble (6 trials), all logged in `reports/trials.jsonl` | Done (cloud) | `test_search_runs_the_plan_logs_every_trial_and_never_opens_the_test` (scripted rules, **not** PPO) |
+| Budget: stops before a setup that would go over 300 trials | Done (cloud) | `test_budget_stops_before_training_and_never_goes_over` |
+| Screen with Deflated Sharpe Ratio ≥ 0.95 (harder as trials grow) + G2 floor, benchmark, net, G6, ≥ 100 trades | Done (cloud) | `test_screen_*` |
+| Automatic walk-forward (G3, G7) for a setup that passes; stop at the first finalist | Done (cloud) | `test_a_passing_setup_gets_walk_forward_then_the_search_stops_as_finalist` |
+| Resume after Ctrl+C, crash, `STOP` file or `--hours` | Done (cloud) | `test_search_resumes_*`, `test_a_crash_is_recorded_*`, `test_time_limit_*` |
+| CLI `search run`, `search status`, `search plan` | Done (cloud) | `tests/unit/test_search_cmd.py`; `tests/integration/test_search_pipeline.py` (marker `torch`, PC only) |
+| Real run on gold | **Waiting for the owner (PC, long)** | commands below |
+
+### How to run it (owner, PC)
+
+1. `git pull`, then `pytest -m "not live"` (includes the PPO search smoke test, a few minutes).
+2. `python -m ai_trader search run --symbol GOLD` (runs for about 1–2 days; it stops by itself).
+3. Watch: `python -m ai_trader dashboard --live` (training) and `python -m ai_trader search status --symbol GOLD` (results table).
+4. Pause: Ctrl+C, or create the file `reports\search\GOLD\<snapshot>\STOP`. Continue: the same command as step 2. `--hours 10` stops after 10 hours.
+
+Budget: 58 of 300 trials used, so **40 setups** fit (240 trials). The search stops at the budget and asks the owner. If a finalist appears, the search stops; the sealed test stays closed until the owner decides.
+
+## M5c: gold on slower timeframes (2026-12-14, closed: NO EDGE FOUND)
 
 Owner OK: "OK let's try" (2026-12-14). Pre-registered and committed before the run (D-111). Same gold H1 snapshot, splits and 12 folds as M3–M5; H4/D1 bars built from the H1 bars (no MT5 connection needed). Sealed test **not used**.
 
