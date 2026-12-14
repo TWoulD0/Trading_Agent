@@ -94,10 +94,10 @@ class SymbolSpec:
             raise _fail("only USD profit currency is modelled")
         if self.calc_mode == CALC_MODE_CFDLEVERAGE and self.currency_margin != "USD":
             raise _fail("CFD symbols: only USD margin currency is modelled")
-        if self.calc_mode == CALC_MODE_FOREX and self.currency_margin not in (
-                "USD", self.currency_base):
-            raise _fail("forex symbols: margin currency must be USD or the base currency "
-                        "(then the pair's own price converts it to USD)")
+        if self.calc_mode == CALC_MODE_FOREX and (
+                self.currency_base == "USD" or self.currency_margin != self.currency_base):
+            raise _fail("forex mode is modelled only for XXXUSD pairs: margin in the base "
+                        "currency (not USD), turned into USD at the pair's own price")
         # Money per 1.0 price move per lot must match tick value / tick size.
         per_price = self.tick_value / self.tick_size
         if abs(per_price - self.contract_size) > 1e-9 * self.contract_size:

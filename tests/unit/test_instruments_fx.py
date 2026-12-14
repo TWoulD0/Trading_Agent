@@ -144,7 +144,13 @@ def test_forex_with_other_profit_currency_is_refused() -> None:
 
 def test_forex_margin_in_a_third_currency_is_refused() -> None:
     raw = _raw_eur_specs() | {"currency_margin": "GBP"}
-    with pytest.raises(SpecError, match="margin currency"):
+    with pytest.raises(SpecError, match="XXXUSD pairs"):
+        symbol_spec_from_mapping(raw)
+
+
+def test_forex_mode_for_a_usd_based_symbol_is_refused() -> None:
+    raw = _raw_eur_specs() | {"currency_base": "USD", "currency_margin": "USD"}
+    with pytest.raises(SpecError, match="XXXUSD pairs"):
         symbol_spec_from_mapping(raw)
 
 
