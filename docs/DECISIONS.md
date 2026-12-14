@@ -2,6 +2,20 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-14 — M5c: gold on slower timeframes (H4 / D1), last careful try (local thread, Windows PC)
+
+Gold H1 (M4, M5) and EUR/USD H1 (M5b) found no edge. Main problem: the spread is a big share of each hourly move (D-109). The coordinator proposed a last try on slower timeframes with few trades; the owner wrote "OK let's try" (2026-12-14, project chat). No MT5 connection was needed (H4/D1 are built from the proven H1 snapshot). No order code, no training run, no sealed test.
+
+### Decisions
+- **D-111 Pre-registered slow-rule test (written and committed before any real-data result).**
+  - Data and splits: the gold H1 snapshot `mt5_xm/GOLD/H1/20261213T001947Z` (data id `b1e403b4ca8a3ac8`), the same TRAIN / VALIDATION / SEALED TEST and the same 12 walk-forward folds as M3–M5 (D-051). The gold sealed test stays sealed.
+  - H4 and D1 bars: built from the H1 bars on the trading clock (`features/context.py`; a D1 bar is one gold trading day, H4 bins start at 00/04/08… of "New York + 7 h", the same as XM's server bars). A rule uses only the **last complete** higher bar at the close of each H1 row, so its target changes only when a higher bar completes. Trades are still simulated on H1 bars with the M2 simulator and the same costs (spread profile floor, uplift 1.12, 5 points slippage, swap).
+  - Variants (12 trials, `benchmarks/slow.py`): H4 EMA 20/50, EMA 50/200, momentum 30 bars (5 days), Donchian 30; D1 EMA 20/50, EMA 50/200, momentum 20, 60, 120, 250 days, Donchian 20 and 55. All long/short, like the H1 rules. Controls (not trials): buy-and-hold per timeframe with the same stop.
+  - Risk: 0.25% of equity per trade (unchanged); emergency stop 3 × ATR(14) of the **decision timeframe** (a 3 × H1-ATR stop would stop a daily rule on normal noise). With this wide stop, 0.25% of 10,000 USD is below the 0.01-lot minimum on gold (a D1 stop is about 100–250 USD per ounce), so these runs use a simulated **100,000 USD** start. Results in % and Sharpe compare directly with the H1 runs. The simulator got an optional `stop_atr` input for this.
+  - "Promise" screen, per family, on its best variant by validation Sharpe — all must be true: validation Sharpe ≥ 0.7 (G2 floor); walk-forward Sharpe (all folds) > 0 and > the buy-and-hold control of the same timeframe (G3); ≥ 60% profitable folds (G7); G6 cost stress on validation net > 0.
+  - If no family passes: **NO EDGE FOUND** for slow rules, and the recommendation is to stop the research. If one passes: propose (not run) a slow PPO run for the owner. Command: `python -m ai_trader eval slow --symbol GOLD` (reports under `reports/slow/GOLD/<snapshot>/`, local only).
+  - Known before running: gate G5 needs ≥ 100 trades in the sealed test (about 2.2 years). Slow rules may trade less than that; G5 is not changed here (a gate change is the owner's decision).
+
 ## 2026-12-14 — M5b: EUR/USD research track (local thread, Windows PC)
 
 The gold track (M0–M5) ended with NO EDGE FOUND (D-080). The coordinator proposed EUR/USD as a second instrument. Read-only MT5 only. No order code, no training run, no sealed test.

@@ -165,13 +165,23 @@ class Simulator:
     """One account, one symbol, at most one position. Deterministic: no randomness."""
 
     def __init__(self, data: MarketData, spec: SymbolSpec, account: AccountSpec | None = None,
-                 costs: CostConfig | None = None, risk: RiskConfig | None = None) -> None:
+                 costs: CostConfig | None = None, risk: RiskConfig | None = None, *,
+                 stop_atr: np.ndarray | None = None) -> None:
+        """``stop_atr`` (optional): the ATR used for the emergency stop and sizing, one
+        value per bar, known at the close of that bar (for example the ATR of the last
+        complete D1 bar for a daily rule). Default: ATR(``risk.atr_period``) of these bars.
+        """
         self.data = data
         self.spec = spec
         self.account = account or AccountSpec()
         self.costs = costs or default_costs(spec)
         self.risk = risk or RiskConfig()
-        self.atr = atr(data.high, data.low, data.close, self.risk.atr_period)
+        if stop_atr is None:
+            self.atr = atr(data.high, data.low, data.close, self.risk.atr_period)
+        else:
+            self.atr = np.asarray(stop_atr, dtype=float)
+            if self.atr.shape != (len(data),):
+                raise _fail(f"stop_atr has {self.atr.shape} values for {len(data)} bars")
         self._started = False
 
     # ----- setup -----------------------------------------------------------------
