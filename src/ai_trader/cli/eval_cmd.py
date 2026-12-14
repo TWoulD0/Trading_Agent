@@ -4,6 +4,8 @@
   (never the sealed test). ``--fixture`` runs on the committed XM slice with a tiny
   split config (a smoke run, not research). Without it, it reads the newest proven XM
   H1 snapshot in ``datasets/`` (local PC only).
+- ``slow``: the slow-timeframe (H4 / D1) rule report of D-111, same data and splits
+  (``reports/slow/``, git-ignored).
 
 Reports go to ``reports/m3/`` (git-ignored). The trial log is ``reports/trials.jsonl``.
 """
@@ -105,6 +107,13 @@ def add_eval_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[ty
     b.add_argument("--symbol", default="GOLD", help="XM symbol of the snapshot (GOLD, EURUSD)")
     b.add_argument("--specs", type=Path, default=None,
                    help="symbol specs JSON (default: tests/fixtures/xm_<symbol>_specs.json)")
+    sl = esub.add_parser("slow", help="slow H4/D1 rule report, D-111 (never the sealed test)")
+    sl.add_argument("--fixture", action="store_true",
+                    help="smoke run on the committed XM fixture (tiny splits)")
+    sl.add_argument("--fixtures", type=Path, default=Path("tests/fixtures"))
+    sl.add_argument("--symbol", default="GOLD", help="XM symbol of the snapshot")
+    sl.add_argument("--specs", type=Path, default=None,
+                    help="symbol specs JSON (default: tests/fixtures/xm_<symbol>_specs.json)")
 
 
 def run_benchmarks(config: AppConfig, args: argparse.Namespace) -> int:
@@ -146,8 +155,52 @@ def run_benchmarks(config: AppConfig, args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def run_slow(config: AppConfig, args: argparse.Namespace) -> int:
+    from ai_trader.evaluation.slow_report import build_slow_report  # noqa: PLC0415
+
+    spec = load_spec_for(args)
+    if args.fixture:
+        from ai_trader.cli.sim_cmd import load_fixture_bars  # noqa: PLC0415
+
+        bars = load_fixture_bars(args.fixtures)
+        out = config.paths.reports_dir / "slow" / "fixture"
+        report = build_slow_report(bars, spec, out, cfg=FIXTURE_CONFIG,
+                                   source="fixture:xm_gold_h1_2024-02-25_2024-05-04")
+    else:
+        folder = storage.latest_snapshot(config.paths.datasets_dir, XM_SOURCE, args.symbol,
+                                         "H1", "proven_offset")
+        bars, manifest = storage.read_snapshot(folder)
+        bars = bars.dropna(subset=["time_utc"]).reset_index(drop=True)
+        sid = manifest["snapshot_id"]
+        out = config.paths.reports_dir / "slow" / args.symbol / sid
+        profile = load_spread_profile(m1_dir(config, args.symbol), args.symbol, sid)
+        log = TrialLog(config.paths.reports_dir / "trials.jsonl")
+        report = build_slow_report(bars, spec, out, trial_log=log,
+                                   source=f"{XM_SOURCE}/{args.symbol}/H1/{sid}",
+                                   profile_points=profile,
+                                   profile_source=f"{m1_dir(config, args.symbol).as_posix()}"
+                                                  f"/spread_profile_{XM_SOURCE}_"
+                                                  f"{args.symbol}.csv:{PROFILE_COLUMN} ({sid})")
+    summary = {
+        "out_dir": str(out), "data_id": report["data_id"], "splits": report["splits"],
+        "spread_share_of_atr_validation": report["spread_share_of_atr_validation"],
+        "selected": {
+            f: {"variant": r["selected"],
+                "val_sharpe": r["variants"][r["selected"]]["validation"]["sharpe"],
+                "wf_sharpe": r["variants"][r["selected"]]["walk_forward"]["sharpe_all_folds"],
+                "promise": r.get("screen", {}).get("promise")}
+            for f, r in report["benchmarks"].items()},
+        "any_promise": report["any_promise"], "trials_logged": report["trials_logged"],
+        "sealed_test_used": report["sealed_test_used"],
+    }
+    print(json.dumps(summary, indent=2, default=str))
+    return EXIT_OK
+
+
 def run_eval(config: AppConfig, args: argparse.Namespace) -> int:
     if args.eval_command == "benchmarks":
         return run_benchmarks(config, args)
+    if args.eval_command == "slow":
+        return run_slow(config, args)
     logger.error("unknown eval command: %s", args.eval_command)
     return EXIT_FAIL

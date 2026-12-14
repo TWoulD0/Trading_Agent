@@ -67,17 +67,17 @@ class RunResult:
 def run_policy(policy: Policy, md: MarketData, spec: SymbolSpec, start: int, end: int, *,
                valid: np.ndarray | None = None, account: AccountSpec | None = None,
                costs: CostConfig | None = None, risk: RiskConfig | None = None,
-               delay_bars: int = 0) -> RunResult:
+               delay_bars: int = 0, stop_atr: np.ndarray | None = None) -> RunResult:
     """Run ``policy`` on rows ``start .. end-1`` (the state is marked at each close).
 
     ``costs`` must be the same config that built ``md`` (slippage and commission live
-    here, the spread lives in ``md``).
+    here, the spread lives in ``md``). ``stop_atr``: see ``Simulator``.
     """
     if not 0 <= start < end - 1 or end > len(md):
         raise _fail(f"bad span {start}..{end} for {len(md)} bars")
     if delay_bars < 0:
         raise _fail("delay_bars must not be negative")
-    sim = Simulator(md, spec, account=account, costs=costs, risk=risk)
+    sim = Simulator(md, spec, account=account, costs=costs, risk=risk, stop_atr=stop_atr)
     sim.reset(start)
     pending: deque[int] = deque([FLAT] * delay_bars)
     invalid = 0
