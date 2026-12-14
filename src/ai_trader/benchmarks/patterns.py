@@ -118,7 +118,8 @@ def pattern_data(bars: pd.DataFrame) -> PatternData:
     hbd = ctxf.higher_bars(bars, "D1")
     idxd = ctxf.last_complete_bin(bars, hbd, "D1")
     gap = np.zeros(len(bars), dtype=bool)
-    gap[1:] = np.diff(open_utc.asi8) > WEEK_GAP.value
+    # Compare as timedeltas: the time unit can be ns, us, ... (pandas 3 on the PC uses us).
+    gap[1:] = np.diff(open_utc.to_numpy()) > WEEK_GAP.to_timedelta64()
     return PatternData(
         bars=bars, close=c, high=h, low=lo, open=o,
         atr=atr(h, lo, c, ATR_PERIOD), atr_slow=atr(h, lo, c, SLOW_ATR_PERIOD),
