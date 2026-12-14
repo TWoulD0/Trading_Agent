@@ -116,3 +116,10 @@ footer{color:var(--text-3);font-size:12px;text-align:center;padding:12px 0 24px}
 .seed-btn:hover{border-color:var(--accent)}
 .seed-btn.on{background:var(--accent);border-color:var(--accent)}
 .seed-btn[disabled]{opacity:.35;cursor:default}
+.agent-card{margin-top:12px;padding:12px 14px;border:1px solid var(--accent);border-radius:8px;
+  background:rgba(51,140,237,.06)}
+.agent-card h3{cursor:default;color:var(--text);font-size:14px}
+.agent-card .sentence{font-size:15px;margin:6px 0 8px}
+.agent-card ul{margin:4px 0 8px 18px;padding:0;font-size:13px;line-height:1.55}
+.agent-card .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.agent-card .k{color:var(--text-2);font-size:12px;font-weight:600;margin-top:4px}

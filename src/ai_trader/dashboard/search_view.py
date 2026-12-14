@@ -14,6 +14,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from ai_trader.agents.explain import EXPLAIN_FILE, agent_card
 from ai_trader.dashboard.collect import SIMULATED, redact
 from ai_trader.dashboard.live_log import RUN_PLAN, _clean, find_runs
 from ai_trader.evaluation.gates import GateThresholds
@@ -34,17 +35,22 @@ def _read(path: Path) -> dict[str, Any] | None:
         return None
 
 
-def _seed_rows(report: dict[str, Any] | None, run_prefix: str,
-               known: set[str]) -> list[dict[str, Any]]:
+def _seed_rows(report: dict[str, Any] | None, run_prefix: str, known: set[str],
+               explain: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     if not report:
         return []
+    imp = (explain or {}).get("seeds") or {}
+    if explain and explain.get("config_hash") != report.get("config_hash"):
+        logger.error("explain file of %s is for another setup config: ignored", run_prefix)
+        imp = {}
     out = []
     for s in report.get("seeds", []):
         v = s.get("validation", {})
         rid = f"{run_prefix}/seed_{s.get('seed')}"
         out.append({"seed": s.get("seed"), "run_id": rid if rid in known else None,
                     "net_profit": v.get("net_profit"), "sharpe": v.get("sharpe"),
-                    "trades": v.get("trades"), "max_drawdown": v.get("max_drawdown")})
+                    "trades": v.get("trades"), "max_drawdown": v.get("max_drawdown"),
+                    "card": agent_card(s, importance=imp.get(str(s.get("seed"))))})
     return out
 
 
@@ -75,14 +81,16 @@ def one_search(state_file: Path, runs_root: Path, known: set[str], *,
         if status == "pending" or not _NAME.match(name):
             continue
         prefix = f"search/{symbol}/{sid}/{name}"
-        report = _read(folder / "runs" / name / "ppo_report.json") \
-            if (folder / "runs" / name / "ppo_report.json").is_file() else None
+        rdir = folder / "runs" / name
+        report = _read(rdir / "ppo_report.json") if (rdir / "ppo_report.json").is_file() \
+            else None
+        explain = _read(rdir / EXPLAIN_FILE) if (rdir / EXPLAIN_FILE).is_file() else None
         row = {"index": i, "name": name, "label": e.get("label", ""), "status": status,
                "result": e.get("result"), "team": e.get("ensemble_validation"),
                "median_seed_sharpe": e.get("median_seed_val_sharpe"), "dsr": e.get("dsr"),
                "screen": (e.get("screen") or {}).get("checks"),
                "walk_forward": e.get("walk_forward"), "error": e.get("error"),
-               "seeds": _seed_rows(report, prefix, known)}
+               "seeds": _seed_rows(report, prefix, known, explain)}
         if status == "done":
             finished += 1
         else:

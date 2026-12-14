@@ -44,13 +44,14 @@ Owner OK: "ok" to the coordinator's proposal (2026-12-14). Pre-registered in cod
 | CLI `search run`, `search status`, `search plan` | Done (cloud) | `tests/unit/test_search_cmd.py`; `tests/integration/test_search_pipeline.py` (marker `torch`, PC only) |
 | Real run on gold | **Running on the PC since 2026-12-14 ~18:45 UTC** | `reports/search/GOLD/20261213T001947Z/` (local only) |
 | Search overview on the live page (all setups, progress, charts per agent) | Done | D-122; `tests/unit/test_search_overview.py` |
+| Agent report cards (habits, where it earns, what it looks at) | Done; `search explain` must run on the PC (PyTorch) | D-123; `tests/unit/test_agent_explain.py`, `tests/integration/test_search_pipeline.py` (torch) |
 | Live chart dates (showed 1970) | Fixed (display only) | D-121; `tests/unit/test_live_dashboard.py::test_chart_times_are_real_dates_for_any_time_resolution` |
 
 ### How to run it (owner, PC)
 
 1. `git pull`, then `pytest -m "not live"` (includes the PPO search smoke test, a few minutes).
 2. `python -m ai_trader search run --symbol GOLD` (runs for about 1–2 days; it stops by itself).
-3. Watch: `python -m ai_trader dashboard --live` (training) and `python -m ai_trader search status --symbol GOLD` (results table).
+3. Watch: `python -m ai_trader dashboard --live` (search overview, every setup and agent, live training) and `python -m ai_trader search status --symbol GOLD` (results table). `python -m ai_trader search explain --symbol GOLD` adds "what it looks at" for finished setups (a few minutes; can run while the search runs).
 4. Pause: Ctrl+C, or create the file `reports\search\GOLD\<snapshot>\STOP`. Continue: the same command as step 2. `--hours 10` stops after 10 hours.
 
 Budget: 58 of 300 trials used, so **40 setups** fit (240 trials). The search stops at the budget and asks the owner. If a finalist appears, the search stops; the sealed test stays closed until the owner decides.

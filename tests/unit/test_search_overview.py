@@ -24,8 +24,11 @@ def _status(folder: Path, phase: str = "finished") -> None:
 
 
 def _report(seed_nets: list[float]) -> dict:
-    return {"seeds": [{"seed": i, "validation": {"net_profit": n, "sharpe": n / 1000,
-                                                  "trades": 10 + i, "max_drawdown": 0.01}}
+    return {"config_hash": "h1",
+            "seeds": [{"seed": i, "validation": {"net_profit": n, "sharpe": n / 1000,
+                                                 "trades": 10 + i, "max_drawdown": 0.01},
+                       "behavior": {"trades_per_month": 2.0, "long_share": 0.4,
+                                    "short_share": 0.1, "exposure": 0.5}}
                       for i, n in enumerate(seed_nets)]}
 
 
@@ -51,6 +54,9 @@ def make_world(tmp: Path) -> tuple[Path, Path]:
     for name, nets in ((NAMES[0], [-5, 10, -20, 3, -1]), (NAMES[1], [50, 60, -2, 9, 1])):
         (folder / "runs" / name).mkdir(parents=True)
         (folder / "runs" / name / "ppo_report.json").write_text(json.dumps(_report(nets)))
+    (folder / "runs" / NAMES[1] / "explain.json").write_text(json.dumps(
+        {"config_hash": "h1", "seeds": {"0": {"time": {"sharpe_drop": 0.4,
+                                                       "net_profit_drop": 30.0}}}}))
     base = arts / "search" / "GOLD" / SID
     for name in NAMES[:2]:
         for s in range(5):
@@ -84,6 +90,11 @@ def test_overview_shows_progress_results_and_charts(tmp_path) -> None:
     assert first["team"]["net_profit"] == -321.0
     assert [x["net_profit"] for x in first["seeds"]] == [-5, 10, -20, 3, -1]
     assert first["seeds"][0]["run_id"] == f"search/GOLD/{SID}/{NAMES[0]}/seed_0"
+    card = first["seeds"][0]["card"]
+    assert card["sentence"].startswith("This agent is mostly long (buys)")
+    assert card["looks_at"] == []  # no explain file for this setup
+    second = s["setups"][1]["seeds"][0]["card"]
+    assert [x["group"] for x in second["looks_at"]] == ["time"]
     json.dumps(ov, allow_nan=False)
 
 

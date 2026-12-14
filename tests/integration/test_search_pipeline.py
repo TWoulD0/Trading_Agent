@@ -37,4 +37,9 @@ def test_search_cli_one_setup_on_the_fixture(tmp_path, capsys) -> None:
     assert not (tmp_path / "r" / "trials.jsonl").exists()  # real log untouched
     assert main([*base, "search", "status", "--fixture", "--fixtures", fx]) == 0
     assert "Automatic edge search" in capsys.readouterr().out
+    assert main([*base, "search", "explain", "--fixture", "--fixtures", fx]) == 0
+    explained = list((tmp_path / "r" / "search-fixture").rglob("explain.json"))
+    assert len(explained) == 1
+    ex = json.loads(explained[0].read_text())
+    assert ex["sealed_test_used"] is False and len(ex["seeds"]) == 5
     assert not list(tmp_path.rglob("SEALED_TEST_USED.json"))

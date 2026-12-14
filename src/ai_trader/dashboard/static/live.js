@@ -596,13 +596,39 @@ function renderSearch() {
   const tb = $("search-table"); tb.textContent = "";
   tb.append(rows.length ? el("div", { class: "scroll" }, tbl) : el("p", { class: "muted" }, "No setup has started yet."));
 }
+function renderAgentCard() {
+  const box = $("agent-card");
+  const all = (S.search && S.search.searches) || [];
+  let hit = null;
+  for (const srch of all) for (const r of srch.setups || []) for (const sd of r.seeds || []) {
+    if (sd.run_id && sd.run_id === S.runId && sd.card) hit = { r, sd };
+  }
+  box.textContent = "";
+  if (!hit) { box.hidden = true; return; }
+  box.hidden = false;
+  const c = hit.sd.card;
+  const list = (items) => items.length ? el("ul", {}, ...items.map((x) => el("li", {}, x))) : el("p", { class: "muted" }, "n/a");
+  const vcls = c.verdict.startsWith("good") ? "st-good" : c.verdict.startsWith("weak") ? "st-bad" : "st-warn";
+  box.append(el("h3", {}, `What agent ${c.seed} of setup ${hit.r.index} learned (${hit.r.label || hit.r.name})`),
+    el("div", { class: "sentence" }, c.sentence),
+    el("div", {}, "Verdict: ", el("span", { class: "st " + vcls }, c.verdict),
+      ` · validation profit ${fmtUsd(hit.sd.net_profit)}, Sharpe ${fmt(hit.sd.sharpe)}, ${fmtInt(hit.sd.trades)} trades`));
+  const looks = (c.looks_at || []).map((x) => `${x.words}: Sharpe drops ${fmt(x.sharpe_drop)} without it`);
+  box.append(el("div", { class: "cols" },
+    el("div", {}, el("div", { class: "k" }, "Its habits"), list(c.habits || [])),
+    el("div", {}, el("div", { class: "k" }, "Where it makes and loses money"), list(c.where || [])),
+    el("div", {}, el("div", { class: "k" }, "What it looks at (most important first)"),
+      looks.length ? list(looks) : el("p", { class: "muted" }, c.importance_note || "n/a"))));
+  if ((c.warnings || []).length) box.append(el("div", {}, el("span", { class: "st st-bad" }, "Warnings: " + c.warnings.join("; "))));
+  box.append(el("p", { class: "muted" }, "The agent is a small neural network and cannot explain itself; this card describes it from the outside, on validation data. A clear story can still be luck."));
+}
 function pickRun(id) {
   S.runId = id; S.follow = S.runs.length > 0 && id === S.runs[0].id;
   S.pricesKey = null; S.checkKey = null;
   refresh().then(() => { const c = $("content"); if (c && !c.hidden) c.scrollIntoView({ behavior: "smooth" }); });
 }
 function render() {
-  renderRuns(); renderConn(); renderSearch();
+  renderRuns(); renderConn(); renderSearch(); renderAgentCard();
   const has = !!S.run;
   $("empty").hidden = has || !!S.error;
   $("content").hidden = !has;
