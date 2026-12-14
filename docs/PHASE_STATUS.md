@@ -1,6 +1,31 @@
 # Phase status
 
-**Current milestone: M5c automatic edge search: code done (cloud), waiting for the owner to run it on the PC.** Earlier M5c (gold H4/D1 rules) found NO EDGE FOUND (D-112). The owner asked for an agent that "keeps training until it finds the way"; this is the safe version of that idea (D-115).
+**Current milestone: M5d chart pattern finder: code done (cloud), waiting for the owner's PC run.** It runs in parallel with the M5c automatic edge search (owner OK, 2026-12-14). Both share the trial budget.
+
+## M5d: chart pattern finder (2026-12-14)
+
+Owner idea (2026-12-14): "make him read the chart again and again and find things that really need to tests and then make agent enter the trades from what we notice". Owner OK: "ok" to the coordinator's plan (find on TRAIN, test on VALIDATION, trade only what holds). Pre-registered in code and in D-122..D-127 before any real-data result. **The finder never opens the sealed test.**
+
+| Item | Status | Evidence |
+|---|---|---|
+| Fixed pattern library: 93 conditions (hour, weekday × session, big moves, session moves, SMC events × H4 trend, previous-day breaks, quiet-market breakouts, weekend gaps) × long/short × hold 4/12/24 h = 558 candidates, hash `cd691534f790a70b` | Done (cloud) | `src/ai_trader/benchmarks/patterns.py`; `tests/unit/test_patterns.py::test_library_is_the_pre_registered_one` |
+| Every condition uses only bars up to *t* | Done (cloud) | `test_conditions_never_use_future_bars` (3 cut points, replaced and removed future bars), `test_conditions_on_real_xm_bars_are_causal_and_fire` |
+| Trade rule: non-overlapping trades, fixed hold, no re-entry after a stop | Done (cloud) | `test_entries_*`, `test_policy_enters_holds_and_does_not_re_enter_after_a_stop` |
+| TRAIN scan after spread × uplift, slippage and swap; ≥ 300 trades; Benjamini-Hochberg 5% over all 558; positive in all 3 parts of TRAIN; near-copies removed; top 10 | Done (cloud) | `src/ai_trader/evaluation/pattern_finder.py`; `test_scan_cost_includes_spread_slippage_and_overnight_swap`, `test_benjamini_hochberg_step_up` |
+| Budget checked before VALIDATION; each tested candidate = 1 trial in `reports/trials.jsonl` | Done (cloud) | `test_budget_is_checked_before_any_validation_run`; re-run adds no trial |
+| VALIDATION screen (the search's bar: G2 floor, best benchmark, net, G6, 100 trades, DSR ≥ 0.95) | Done (cloud) | `test_screen_needs_every_check` |
+| Walk-forward of the method (scan each fold's train window, trade its best on the fold's validation) | Done (cloud) | planted-pattern test below |
+| End to end: finds a planted pattern, passes, writes `pattern_rules.json`; finds nothing on plain random bars; never reaches the sealed test | Done (cloud, synthetic bars) | `tests/regression/test_pattern_finder.py` |
+| CLI `patterns run`, `patterns list` | Done (cloud) | `test_cli_patterns_list_and_fixture_smoke` |
+| Real run on gold | **Waiting for the owner (PC)** | — |
+
+### How to run it (owner, PC, a few minutes, no PyTorch)
+
+1. `git pull` (the running search is not affected: it already loaded its code).
+2. `python -m ai_trader patterns run --symbol GOLD`
+3. Read `reports\patterns\GOLD\<snapshot>\patterns_report.md`. If a finalist appears, its rules are in `pattern_rules.json` in the same folder. The sealed test stays closed until the owner decides.
+
+Budget: the run adds up to **10 trials**. The search checks the shared log before each setup, so it can then run about 38 setups instead of 40. If the budget is too small, the finder stops before any VALIDATION run and asks the owner.
 
 ## M5c: automatic edge search (2026-12-14)
 
