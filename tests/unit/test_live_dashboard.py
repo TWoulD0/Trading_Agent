@@ -276,3 +276,16 @@ def test_page_files_load_nothing_from_outside_and_cannot_trade() -> None:
     for rule, rx in scanner.TEXT_RULES:
         assert not rx.search(text), rule
     assert "SIMULATED" in files["live.html"]
+
+
+@pytest.mark.parametrize("unit", ["ns", "us", "ms", "s"])
+def test_chart_times_are_real_dates_for_any_time_resolution(unit) -> None:
+    """pandas 3 can store times in microseconds; the chart must still get real UTC
+    seconds (the owner's PC showed 1970-01-20 on every bar, D-121)."""
+    import pandas as pd  # noqa: PLC0415
+
+    idx = pd.DatetimeIndex(["2022-05-24 00:00", "2024-08-26 23:00"], tz="UTC").as_unit(unit)
+    secs = live_log.unix_seconds(idx)
+    assert secs.tolist() == [1653350400, 1724713200]
+    back = pd.to_datetime(secs, unit="s", utc=True)
+    assert back[0].year == 2022 and back[1].year == 2024

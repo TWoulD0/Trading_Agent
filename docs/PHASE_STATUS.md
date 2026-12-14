@@ -15,7 +15,8 @@ Owner OK: "ok" to the coordinator's proposal (2026-12-14). Pre-registered in cod
 | Automatic walk-forward (G3, G7) for a setup that passes; stop at the first finalist | Done (cloud) | `test_a_passing_setup_gets_walk_forward_then_the_search_stops_as_finalist` |
 | Resume after Ctrl+C, crash, `STOP` file or `--hours` | Done (cloud) | `test_search_resumes_*`, `test_a_crash_is_recorded_*`, `test_time_limit_*` |
 | CLI `search run`, `search status`, `search plan` | Done (cloud) | `tests/unit/test_search_cmd.py`; `tests/integration/test_search_pipeline.py` (marker `torch`, PC only) |
-| Real run on gold | **Waiting for the owner (PC, long)** | commands below |
+| Real run on gold | **Running on the PC since 2026-12-14 ~18:45 UTC** | `reports/search/GOLD/20261213T001947Z/` (local only) |
+| Live chart dates (showed 1970) | Fixed (display only) | D-121; `tests/unit/test_live_dashboard.py::test_chart_times_are_real_dates_for_any_time_resolution` |
 
 ### How to run it (owner, PC)
 

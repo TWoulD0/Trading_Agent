@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+import pandas as pd
 
 from ai_trader.dashboard.collect import SIMULATED, redact
 from ai_trader.environments.market_data import MarketData
@@ -114,10 +115,16 @@ def action_mix(actions: Sequence[int] | np.ndarray) -> dict[str, float]:
     return {name: float(np.mean(a == i)) for i, name in enumerate(ACTION_NAMES)}
 
 
+def unix_seconds(times: Any) -> np.ndarray:
+    """UTC seconds since 1970 for any datetime resolution. pandas 3 may store times in
+    microseconds, so ``asi8`` is not always nanoseconds (D-121)."""
+    return pd.DatetimeIndex(times).as_unit("s").asi8.astype(np.int64)
+
+
 def price_payload(md: MarketData, span: Span) -> dict[str, Any]:
     """The bars of ``span`` (bid prices, bar open time in UTC seconds)."""
     sl = slice(span.start, span.end)
-    t = (md.open_utc[sl].asi8 // 1_000_000_000).astype(int)
+    t = unix_seconds(md.open_utc[sl])
     return {"format": FORMAT_VERSION, "label": SIMULATED, "span": span.name,
             "first_day": span.first_day, "last_day": span.last_day,
             "timeframe": md.timeframe, "start_row": span.start, "price": "bid",
@@ -138,7 +145,7 @@ def check_payload(step: int, metrics: dict[str, Any], run: RunResult,
                "swap": round(tr.swap, 2), "exit_reason": tr.exit_reason}
               for tr in run.trades]
     keep = _thin(len(run.history), MAX_EQUITY_POINTS)
-    times = (run.times_utc.asi8 // 1_000_000_000).astype(int)
+    times = unix_seconds(run.times_utc)
     equity = {"t": [int(times[i]) for i in keep],
               "v": [round(run.history[i].equity, 2) for i in keep],
               "dd": [round(run.history[i].drawdown, 4) for i in keep]}
