@@ -2,6 +2,24 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-14 — M5c: automatic edge search (cloud thread)
+
+The owner wrote (2026-12-14): make an agent that keeps training until it finds the edge, "for a day or a week". The coordinator explained the overfitting trap (with enough tries one looks good by luck) and proposed a safe version: an automatic search with every try counted, a pass mark that gets harder with the number of tries, walk-forward for winners, and the sealed test only by a new owner decision. The owner answered "ok". No MT5, no order code, no real-data run in the cloud, no sealed test.
+
+### Decisions
+- **D-115 What was built.** `python -m ai_trader search run|status|plan` (`src/ai_trader/agents/search.py`, `src/ai_trader/cli/search_cmd.py`). It reuses the M5 code: `run_experiment` (5 PPO seeds, checkpoints on VALIDATION, majority ensemble) and `m5.walk_forward`. One symbol per run; gold first. State and reports: `reports/search/<SYMBOL>/<snapshot>/` (`search_state.json`, `search_report.md`, `runs/<setup>/`); models: `artifacts/search/<SYMBOL>/<snapshot>/` (the live dashboard finds them).
+- **D-116 Pre-registered plan (fixed before any result).** Grid: decision every 1, 4, 12 or 24 bars; reward cost penalty 0.5, 1 or 2; inputs `all` (48), `nosmc` (market + context + time, 33) or `mktctx` (market + context, 26); PPO entropy 0.005 or 0.02; network 64×64 or 128×128. The 3 M5 presets are left out (already tried). 141 setups per symbol, in a fixed shuffled order (seed 20261214), plan hash `1cf05515e68c1818` for GOLD. Steps per decision interval follow the M5 presets (D-069); 24 bars: 300k steps, checks every 15k, no stop before 75k, patience 10. Everything else as M5 (harder training world, risk rules, costs, splits, data). Input-group importance is off (saves time; information only). A changed plan is a new search and is refused by the code.
+- **D-117 Screen (VALIDATION, ensemble, realistic costs).** All must be true: Sharpe ≥ the G2 floor for the current trial count (0.7 up to 300 trials) and ≥ the best active benchmark; net profit > 0; G6 cost stress net > 0; ≥ 100 trades (G5 needs 100 in the sealed test, and validation is about as long); **Deflated Sharpe Ratio ≥ 0.95** with the number of trials logged so far and the variance of their Sharpe ratios. The DSR gets stricter with every trial. The benchmark check now compares the benchmark report with the full V1 input list (the benchmarks' own inputs), so an agent may use a subset.
+- **D-118 Walk-forward and the finalist.** A setup that passes the screen is walk-forwarded automatically (12 folds, TRAIN + VALIDATION only, fixed steps, scaler per fold; M5 code, adds no trials). Pass: walk-forward Sharpe > 0, > buy-and-hold (G3), ≥ 60% profitable folds (G7). A setup that passes is a **finalist**; the search stops and writes it in the state. **The search code has no path to the sealed test** (a test checks this). Opening it needs a new owner decision.
+- **D-119 Budget.** Before each setup the search counts its new trials; if the total would go over the frozen budget of 300 (`RESEARCH_PROTOCOL` §8), it stops and says an owner decision is needed. The protocol is not changed. With 58 trials used, 40 setups (240 trials) fit. All trials go to the shared `reports/trials.jsonl`.
+- **D-120 Resume and stop.** The state file is written through a temp file. Ctrl+C, a crash, a `STOP` file in the search folder (removed when read) or `--hours` / `--max-setups` stop it; the same command continues. A setup that was cut off runs again from its start (its folder is cleared); its trials have the same ids, so they are not counted twice. A crash inside a setup is recorded in the state and raised (fail closed).
+
+### Risks / known limits
+- R-053 40 setups is a small share of the 141-setup grid. The shuffled order spreads them over the whole grid, but most combinations will not be tried within the budget.
+- R-054 The DSR uses the Sharpe variance of all logged trials (benchmarks, M4, M5, search). Very different trial kinds can make that variance larger than for the search alone, which makes the DSR stricter (conservative).
+- R-055 A cut-off setup is re-trained from scratch (up to about 1.5 h lost). Seed-level resume was not built, to keep the state simple.
+- R-056 The search was tested in the cloud with scripted rules instead of PPO; the PPO smoke test (`tests/integration/test_search_pipeline.py`) must run on the PC.
+
 ## 2026-12-14 — M5c: gold on slower timeframes (H4 / D1), last careful try (local thread, Windows PC)
 
 Gold H1 (M4, M5) and EUR/USD H1 (M5b) found no edge. Main problem: the spread is a big share of each hourly move (D-109). The coordinator proposed a last try on slower timeframes with few trades; the owner wrote "OK let's try" (2026-12-14, project chat). No MT5 connection was needed (H4/D1 are built from the proven H1 snapshot). No order code, no training run, no sealed test.

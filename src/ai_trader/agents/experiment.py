@@ -55,7 +55,7 @@ from ai_trader.environments.trading_env import (
     build_env_data,
 )
 from ai_trader.evaluation import chart
-from ai_trader.evaluation.metrics import equity_series
+from ai_trader.evaluation.metrics import daily_returns, equity_series
 from ai_trader.evaluation.report import ReportConfig, prepare_research_data
 from ai_trader.evaluation.splits import Span
 from ai_trader.evaluation.trials import TrialLog
@@ -200,7 +200,9 @@ def run_experiment(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
     inputs, sp = pp.inputs, pp.splits
     names = tuple(cfg.input_names)
     list_hash = inputs.list_hash(names)
-    bench = _benchmark_rows(benchmark_report, pp.did, list_hash)
+    # The benchmarks were built with the full V1 input library; an agent may use a subset
+    # of it (M5c search), so the check is against the benchmark's own input list.
+    bench = _benchmark_rows(benchmark_report, pp.did, inputs.list_hash(V1_INPUTS))
     times = pp.bars["time_utc"]
     scaler = TrainScaler.fit(inputs.select(names), sp.train.mask(len(pp.bars)), times)
     data = build_env_data(pp.bars, inputs, scaler, names=names, spec=spec, md=pp.md,
@@ -321,7 +323,9 @@ def _ensemble_entry(acts: list[ActFn], cfg: ExperimentConfig, data: EnvData, *,
            "validation": _summary(val["metrics"]),
            "validation_by_regime": val["metrics"]["by_regime"],
            "stress_validation": stress_agent(ea, data, validation, config=cfg.env),
-           "behavior": behavior_report(val["run"], val["actions"], raw_inputs, pp.bars)}
+           "behavior": behavior_report(val["run"], val["actions"], raw_inputs, pp.bars),
+           # per trading day, for the Deflated Sharpe Ratio of the M5c search
+           "validation_daily_returns": [float(x) for x in daily_returns(val["run"])]}
     curves["ensemble"] = equity_series(val["run"])
     if trial_log is not None:
         trial_log.add("ppo-ensemble", cfg.name,
