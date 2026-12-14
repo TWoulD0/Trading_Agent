@@ -1,8 +1,39 @@
 # Phase status
 
-**Current milestone: M5b (EUR/USD research track), data and benchmarks done in this PR.** Gold M5 did not pass (NO EDGE FOUND). M6 and the live dashboard are merged (PR #7, #8). M7 (shadow) and M8 (demo orders) need an explicit owner decision (master plan §14).
+**Current milestone: M5c (gold on H4 / D1, last careful try): done. Result: NO EDGE FOUND (D-112).** Gold H1 (M4, M5), EUR/USD H1 (M5b) and gold H4/D1 (M5c) all found no edge. Recommendation: stop the research (D-114). M6 and the live dashboard are merged (PR #7, #8). M7 (shadow) and M8 (demo orders) need an explicit owner decision (master plan §14) and are not proposed.
 
-## M5b: EUR/USD research track (2026-12-14)
+## M5c: gold on slower timeframes (2026-12-14)
+
+Owner OK: "OK let's try" (2026-12-14). Pre-registered and committed before the run (D-111). Same gold H1 snapshot, splits and 12 folds as M3–M5; H4/D1 bars built from the H1 bars (no MT5 connection needed). Sealed test **not used**.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Slow rules on completed H4/D1 bars, simulated on H1 | Done | `src/ai_trader/benchmarks/slow.py`; `tests/unit/test_slow_benchmarks.py` (future-data test at 3 cut points, targets change only when a higher bar completes) |
+| Stop 3 × ATR of the decision timeframe | Done | `Simulator(stop_atr=...)`; `tests/unit/test_slow_benchmarks.py::test_simulator_uses_the_given_stop_atr` |
+| Report + promise screen, never the sealed test | Done | `src/ai_trader/evaluation/slow_report.py`, `eval slow`; `tests/regression/test_slow_report.py` |
+| Real-data run (PC, 40 s) | Done: **no promise** | `reports/slow/GOLD/20261213T001947Z/slow_report.{json,md}` (local only); D-112 |
+| Trials | 12 added, **58 of 300** | `reports/trials.jsonl` |
+
+### Results (VALIDATION 2022-05-24..2024-08-26, after costs, 100,000 USD simulated start)
+
+Cost spread / ATR(14): H1 7.0%, H4 3.3%, D1 1.2%. Gold on validation: +35.8%.
+
+| Family | Selected variant | Val net USD | Val Sharpe | Val trades | WF Sharpe | WF profitable folds | Promise |
+|---|---|---:|---:|---:|---:|---:|---|
+| buy-and-hold H4 (control) | — | −712 | −0.15 | 9 | −0.51 | 17% | control |
+| buy-and-hold D1 (control) | — | +51 | 0.03 | 4 | −0.41 | 17% | control |
+| H4 trend | EMA 50/200 | +2,706 | 0.40 | 31 | −0.10 | 25% | no |
+| H4 breakout | Donchian 30 | −2,043 | −0.36 | 78 | −0.63 | 33% | no |
+| D1 trend | momentum 60 | +493 | 0.21 | 27 | −0.08 | 58% | no |
+| D1 breakout | Donchian 55 | +1,187 | 0.58 | 5 | −0.20 | 33% | no |
+
+All 12 variants have a negative walk-forward Sharpe. The spread problem is gone on D1, but the gold long swap takes its place: D1 buy-and-hold made +1,941 USD from the price and paid 1,885 USD swap (D-113).
+
+### If the owner wants to re-check the run (PC)
+
+`python -m ai_trader eval slow --symbol GOLD` (about 1 minute; the same trials are not counted twice).
+
+## M5b: EUR/USD research track (2026-12-14, closed: NO EDGE FOUND)
 
 Owner OK (D-101): read-only MT5 for new history; the project is not gold-only. Same frozen protocol and the same trial log as gold (D-106).
 
