@@ -41,7 +41,7 @@ from ai_trader.agents.evaluate import ActFn, evaluate_span, stress_agent
 from ai_trader.agents.experiment import ENSEMBLE_RULE, EXPERIMENT_VERSION, g6_net
 from ai_trader.agents.presets import M5_PRESETS, get_preset
 from ai_trader.benchmarks.registry import ACTIVE_FAMILIES, FAMILIES, make_policy
-from ai_trader.environments.market_data import CostConfig
+from ai_trader.environments.market_data import CostConfig, default_costs
 from ai_trader.environments.specs import AccountSpec, SymbolSpec
 from ai_trader.environments.trading_env import (
     EnvConfig,
@@ -206,7 +206,8 @@ def walk_forward(bars: pd.DataFrame, spec: SymbolSpec, selection: dict[str, Any]
                  risk: RiskConfig | None = None, profile_points: pd.Series | None = None,
                  trainer: FixedTrainer = ppo_fixed_trainer,
                  seeds: tuple[int, ...] = (0, 1, 2, 3, 4)) -> dict[str, Any]:
-    costs, account, risk = costs or CostConfig(), account or AccountSpec(), risk or RiskConfig()
+    costs = costs or default_costs(spec)
+    account, risk = account or AccountSpec(), risk or RiskConfig()
     cand = selection["candidate"]
     pp = prepare_research_data(bars, spec, costs, report_cfg, profile_points)
     if selection["data_id"] != pp.did or bench.get("data_id") != pp.did:
@@ -299,7 +300,8 @@ def final_test(bars: pd.DataFrame, spec: SymbolSpec, selection: dict[str, Any], 
                load_act: LoadAct, costs: CostConfig | None = None,
                account: AccountSpec | None = None, risk: RiskConfig | None = None,
                profile_points: pd.Series | None = None) -> dict[str, Any]:
-    costs, account, risk = costs or CostConfig(), account or AccountSpec(), risk or RiskConfig()
+    costs = costs or default_costs(spec)
+    account, risk = account or AccountSpec(), risk or RiskConfig()
     cand = selection["candidate"]
     if not selection.get("sealed_test_allowed"):
         raise _fail("the candidate failed the validation screen: the sealed test stays "

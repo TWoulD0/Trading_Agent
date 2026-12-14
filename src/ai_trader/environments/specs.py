@@ -1,8 +1,14 @@
 """Symbol and account specs used by the simulator.
 
 Symbol specs come from MT5 ``symbol_info`` (saved by M1, for example
-``tests/fixtures/xm_gold_specs.json``). Only the modes we can model exactly are accepted;
-anything else is an error (fail closed).
+``tests/fixtures/xm_gold_specs.json``, or ``xm_eurusd_specs.json`` for the M5b track).
+Only the modes we can model exactly are accepted; anything else is an error (fail
+closed):
+
+- CFD leverage (gold): margin = lots x contract x price x rate / leverage, in USD.
+- Forex (EURUSD and other XXXUSD pairs): margin = lots x contract x rate / leverage in
+  the base currency, turned into USD at the pair's own price, which is the same formula
+  (D-102). Pairs whose profit currency is not USD are refused.
 """
 
 from __future__ import annotations
@@ -13,11 +19,21 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ai_trader.data.instruments import (
+    METALS,
+    InstrumentError,
+    MarketSession,
+    session_by_name,
+    session_from_path,
+)
+
 logger = logging.getLogger(__name__)
 
 # MT5 enum values (MetaTrader 5 docs, ENUM_SYMBOL_SWAP_MODE and ENUM_SYMBOL_CALC_MODE).
 SWAP_MODE_POINTS = 1
+CALC_MODE_FOREX = 0
 CALC_MODE_CFDLEVERAGE = 4
+MODELLED_CALC_MODES = (CALC_MODE_FOREX, CALC_MODE_CFDLEVERAGE)
 # MT5 ENUM_DAY_OF_WEEK: 0 = Sunday ... 6 = Saturday.
 MT5_WEEKDAY_NAMES = ("Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
                      "Saturday")
@@ -50,6 +66,10 @@ class SymbolSpec:
     tick_value: float
     currency_profit: str
     currency_margin: str
+    currency_base: str = "USD"
+    # Market hours. Built from the MT5 symbol path by ``symbol_spec_from_mapping``; the
+    # default (gold hours) is only for specs built by hand in tests.
+    session: MarketSession = METALS
 
     def __post_init__(self) -> None:
         positive = {
@@ -65,12 +85,19 @@ class SymbolSpec:
             raise _fail("volume_min is larger than volume_max")
         if self.swap_mode != SWAP_MODE_POINTS:
             raise _fail(f"swap_mode {self.swap_mode} is not modelled (only points = 1)")
-        if self.calc_mode != CALC_MODE_CFDLEVERAGE:
-            raise _fail(f"trade_calc_mode {self.calc_mode} is not modelled (only CFD leverage = 4)")
+        if self.calc_mode not in MODELLED_CALC_MODES:
+            raise _fail(f"trade_calc_mode {self.calc_mode} is not modelled "
+                        f"(only forex = 0 and CFD leverage = 4)")
         if not 0 <= self.swap_rollover3days <= 6:
             raise _fail("swap_rollover3days must be an MT5 weekday 0..6")
-        if self.currency_profit != "USD" or self.currency_margin != "USD":
-            raise _fail("only USD profit and margin currency are modelled")
+        if self.currency_profit != "USD":
+            raise _fail("only USD profit currency is modelled")
+        if self.calc_mode == CALC_MODE_CFDLEVERAGE and self.currency_margin != "USD":
+            raise _fail("CFD symbols: only USD margin currency is modelled")
+        if self.calc_mode == CALC_MODE_FOREX and self.currency_margin not in (
+                "USD", self.currency_base):
+            raise _fail("forex symbols: margin currency must be USD or the base currency "
+                        "(then the pair's own price converts it to USD)")
         # Money per 1.0 price move per lot must match tick value / tick size.
         per_price = self.tick_value / self.tick_size
         if abs(per_price - self.contract_size) > 1e-9 * self.contract_size:
@@ -106,9 +133,14 @@ def symbol_spec_from_mapping(raw: dict[str, Any]) -> SymbolSpec:
             tick_value=float(raw["trade_tick_value"]),
             currency_profit=str(raw["currency_profit"]),
             currency_margin=str(raw["currency_margin"]),
+            currency_base=str(raw.get("currency_base", raw["currency_margin"])),
+            session=(session_by_name(str(raw["session"])) if "session" in raw
+                     else session_from_path(str(raw["path"]))),
         )
     except KeyError as exc:
         raise _fail(f"symbol spec is missing field {exc.args[0]!r}") from exc
+    except InstrumentError as exc:
+        raise _fail(f"symbol spec has no known market session: {exc}") from exc
 
 
 def load_symbol_spec(path: Path) -> SymbolSpec:

@@ -43,6 +43,7 @@ from ai_trader.environments.market_data import (
     GAP_STALE,
     CostConfig,
     MarketData,
+    default_costs,
 )
 from ai_trader.environments.specs import AccountSpec, SymbolSpec
 from ai_trader.risk.sizing import RiskConfig, atr, margin_required, size_position, stop_price
@@ -168,7 +169,7 @@ class Simulator:
         self.data = data
         self.spec = spec
         self.account = account or AccountSpec()
-        self.costs = costs or CostConfig()
+        self.costs = costs or default_costs(spec)
         self.risk = risk or RiskConfig()
         self.atr = atr(data.high, data.low, data.close, self.risk.atr_period)
         self._started = False

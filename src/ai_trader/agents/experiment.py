@@ -46,7 +46,7 @@ from ai_trader.agents.config import PPOConfig
 from ai_trader.agents.ensemble import MIN_MEMBERS, ensemble_act
 from ai_trader.agents.evaluate import ActFn, evaluate_span, stress_agent
 from ai_trader.dashboard.live_log import write_run_plan
-from ai_trader.environments.market_data import CostConfig
+from ai_trader.environments.market_data import CostConfig, default_costs
 from ai_trader.environments.specs import AccountSpec, SymbolSpec
 from ai_trader.environments.trading_env import (
     EnvConfig,
@@ -191,7 +191,7 @@ def run_experiment(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
                    trial_log: TrialLog | None = None, source: str = "",
                    trainer: Trainer = ppo_trainer) -> dict[str, Any]:
     cfg = cfg or ExperimentConfig()
-    costs = costs or CostConfig()
+    costs = costs or default_costs(spec)
     risk = risk or RiskConfig()
     account = account or AccountSpec()
     if not cfg.seeds:

@@ -31,7 +31,11 @@ from ai_trader.benchmarks.registry import (
     make_policy,
 )
 from ai_trader.benchmarks.rules import ArrayPolicy
-from ai_trader.environments.market_data import CostConfig, prepare_market_data
+from ai_trader.environments.market_data import (
+    CostConfig,
+    default_costs,
+    prepare_market_data,
+)
 from ai_trader.environments.specs import SymbolSpec
 from ai_trader.evaluation import chart
 from ai_trader.evaluation.metrics import daily_returns, equity_series, run_metrics, sharpe
@@ -196,7 +200,7 @@ def build_report(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
                  profile_source: str = "") -> dict[str, Any]:
     """Benchmark report. ``profile_points`` is the D-030 spread-profile floor in points,
     indexed by (UTC weekday, UTC hour)."""
-    costs = costs or CostConfig()
+    costs = costs or default_costs(spec)
     cfg = cfg or ReportConfig()
     pp = _prepare(bars, spec, costs, cfg, profile_points)
     results: dict[str, Any] = {}

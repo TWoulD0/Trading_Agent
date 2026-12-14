@@ -27,8 +27,8 @@ from ai_trader.agents.config import PPOConfig
 from ai_trader.config import AppConfig
 from ai_trader.data import storage
 from ai_trader.data.pipeline import XM_SOURCE
-from ai_trader.environments.market_data import CostConfig
-from ai_trader.environments.specs import AccountSpec, load_symbol_spec
+from ai_trader.environments.market_data import default_costs
+from ai_trader.environments.specs import AccountSpec
 from ai_trader.environments.trading_env import EnvConfig, build_env_data
 from ai_trader.evaluation.report import ReportConfig, prepare_research_data
 from ai_trader.evaluation.trials import TrialLog
@@ -81,17 +81,19 @@ def _common(p: argparse.ArgumentParser) -> None:
     p.add_argument("--fixtures", type=Path, default=Path("tests/fixtures"))
     p.add_argument("--symbol", default="GOLD", help="XM symbol of the snapshot")
     p.add_argument("--specs", type=Path, default=None,
-                   help="symbol specs JSON (default: tests/fixtures/xm_gold_specs.json)")
+                   help="symbol specs JSON (default: tests/fixtures/xm_<symbol>_specs.json)")
 
 
 def load_research_data(config: AppConfig, args: argparse.Namespace) -> dict[str, Any]:
     """Bars, specs, spread profile and the M3 benchmark report (real or fixture)."""
     from ai_trader.cli.eval_cmd import (  # noqa: PLC0415
         FIXTURE_CONFIG,
+        load_spec_for,
         load_spread_profile,
+        m1_dir,
     )
 
-    spec = load_symbol_spec(args.specs or args.fixtures / "xm_gold_specs.json")
+    spec = load_spec_for(args)
     if args.fixture:
         from ai_trader.cli.sim_cmd import load_fixture_bars  # noqa: PLC0415
 
@@ -103,7 +105,7 @@ def load_research_data(config: AppConfig, args: argparse.Namespace) -> dict[str,
     bars, manifest = storage.read_snapshot(folder)
     bars = bars.dropna(subset=["time_utc"]).reset_index(drop=True)
     sid = manifest["snapshot_id"]
-    profile = load_spread_profile(config.paths.reports_dir / "m1", args.symbol, sid)
+    profile = load_spread_profile(m1_dir(config, args.symbol), args.symbol, sid)
     bench_path = config.paths.reports_dir / "m3" / sid / "benchmark_report.json"
     if not bench_path.is_file():
         raise _fail(f"benchmark report {bench_path} is missing; run "
@@ -153,7 +155,11 @@ def run_train(config: AppConfig, args: argparse.Namespace) -> int:
     rd = load_research_data(config, args)
     cfg = _experiment_config(args, rd["report_cfg"])
     run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    stage = "m5" if args.preset else "m4"
+    stage = "m4"
+    if args.preset:  # gold presets: m5/; other symbols: m5-<symbol>/ (D-105)
+        from ai_trader.cli.m5_cmd import m5_stage  # noqa: PLC0415
+
+        stage = "m5" if args.fixture else m5_stage(False, args.symbol)
     out = config.paths.artifacts_dir / stage / rd["sid"] / run_id
     if not args.fixture:
         log: TrialLog | None = TrialLog(config.paths.reports_dir / "trials.jsonl")
@@ -191,7 +197,7 @@ def run_eval_agent(config: AppConfig, args: argparse.Namespace) -> int:
     raw = json.loads((args.bundle / "bundle.json").read_text(encoding="utf-8"))
     env_d = raw["must_match"]["env"]
     env = _env_from_dict(env_d)
-    costs, risk, account = CostConfig(), RiskConfig(), AccountSpec()
+    costs, risk, account = default_costs(rd["spec"]), RiskConfig(), AccountSpec()
     pp = prepare_research_data(rd["bars"], rd["spec"], costs, rd["report_cfg"],
                                rd["profile"])
     names = tuple(raw["must_match"]["input_names"])
