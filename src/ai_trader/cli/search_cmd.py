@@ -6,6 +6,9 @@
   with the same command: it continues. Needs PyTorch. Long (days): the owner runs it.
 - ``status``: print the progress and the result table (no training).
 - ``plan``: print the fixed plan (no training, no data needed).
+- ``explain``: for each finished setup, which input groups each agent relies on (shuffle
+  one group at a time on VALIDATION). Writes ``runs/<setup>/explain.json``; the live
+  viewer shows it. Needs PyTorch; can run while the search runs. Adds no trials.
 
 Real data: state and reports in ``reports/search/<SYMBOL>/<snapshot>/``, models in
 ``artifacts/search/<SYMBOL>/<snapshot>/``, trials in the shared ``reports/trials.jsonl``.
@@ -42,6 +45,10 @@ def add_search_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[
                    help="stop after this many setups in this session")
     s = ssub.add_parser("status", help="progress and results of the search")
     _common(s)
+    e = ssub.add_parser("explain", help="what each finished agent looks at (needs PyTorch)")
+    _common(e)
+    e.add_argument("--setup", default=None, help="only this setup (default: all finished)")
+    e.add_argument("--force", action="store_true", help="redo setups already explained")
     p = ssub.add_parser("plan", help="print the fixed plan")
     p.add_argument("--symbol", default="GOLD")
 
@@ -84,6 +91,8 @@ def run_search_cmd(config: AppConfig, args: argparse.Namespace) -> int:
             return EXIT_OK
         print("\n".join(search.report_lines(state, log.count())))
         return EXIT_OK
+    if args.search_command == "explain":
+        return _explain(state_dir, rd, args)
     if args.search_command == "run":
         if rd["bench"] is None:  # fixture: the benchmark report is built on the fly
             rd["bench"] = _fixture_bench(config, rd)
@@ -99,3 +108,38 @@ def run_search_cmd(config: AppConfig, args: argparse.Namespace) -> int:
         return EXIT_OK
     logger.error("unknown search command: %s", args.search_command)
     return EXIT_FAIL
+
+
+def _explain(state_dir: Path, rd: dict[str, Any], args: argparse.Namespace) -> int:
+    from ai_trader.agents import search  # noqa: PLC0415
+    from ai_trader.agents.explain import EXPLAIN_FILE, input_importance  # noqa: PLC0415
+
+    state = search.read_state(state_dir)
+    if state is None:
+        logger.error("no search found in %s", state_dir)
+        print(f"no search found in {state_dir}")
+        return EXIT_FAIL
+    names = [n for n, e in state["setups"].items() if e.get("status") == "done"]
+    if args.setup:
+        if args.setup not in names:
+            logger.error("setup %s is not a finished setup of this search", args.setup)
+            print(f"setup {args.setup} is not a finished setup of this search")
+            return EXIT_FAIL
+        names = [args.setup]
+    done = []
+    for name in names:
+        folder = state_dir / "runs" / name
+        out = folder / EXPLAIN_FILE
+        if out.exists() and not args.force:
+            continue
+        report = json.loads((folder / "ppo_report.json").read_text(encoding="utf-8"))
+        logger.info("explaining %s", name)
+        res = input_importance(report, rd["bars"], rd["spec"], report_cfg=rd["report_cfg"],
+                               profile_points=rd["profile"])
+        tmp = out.with_suffix(".tmp")
+        tmp.write_text(json.dumps(res, indent=2, default=str), encoding="utf-8")
+        tmp.replace(out)
+        done.append(name)
+    print(json.dumps({"explained": done, "folder": str(state_dir / "runs"),
+                      "sealed_test_used": False}, indent=2))
+    return EXIT_OK

@@ -37,3 +37,8 @@ def test_real_run_without_data_fails_closed(tmp_path) -> None:
     assert main([*_cfg(tmp_path), "search", "run", "--symbol", "GOLD"]) == 1
     assert not (tmp_path / "r" / "trials.jsonl").exists()
     assert not (tmp_path / "r" / "search").exists()
+
+
+def test_explain_without_a_search_fails_closed(tmp_path) -> None:
+    fx = str(REPO / "tests" / "fixtures")
+    assert main([*_cfg(tmp_path), "search", "explain", "--fixture", "--fixtures", fx]) == 1

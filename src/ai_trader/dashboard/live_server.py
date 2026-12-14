@@ -24,7 +24,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from ai_trader.dashboard import live_log
+from ai_trader.dashboard import live_log, search_view
 
 logger = logging.getLogger(__name__)
 
@@ -58,8 +58,9 @@ def _host_ok(host_header: str | None) -> bool:
     return host in LOOPBACK_HOSTS
 
 
-def make_handler(root: Path) -> type[BaseHTTPRequestHandler]:
+def make_handler(root: Path, reports: Path | None = None) -> type[BaseHTTPRequestHandler]:
     root = root.resolve()
+    reports = reports.resolve() if reports is not None else None
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "ai-trader-live-viewer"
@@ -116,6 +117,8 @@ def make_handler(root: Path) -> type[BaseHTTPRequestHandler]:
                 return {"label": live_log.SIMULATED, "root_name": root.name,
                         "runs": [{"id": r.run_id, "status": r.status}
                                  for r in live_log.find_runs(root)]}
+            if path == "/api/search":
+                return search_view.load_overview(reports, root)
             if path == "/api/run":
                 return live_log.load_run(root, run_id)
             if path == "/api/prices":
@@ -127,8 +130,8 @@ def make_handler(root: Path) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-def make_server(root: Path, host: str = "127.0.0.1", port: int = DEFAULT_PORT
-                ) -> ThreadingHTTPServer:
+def make_server(root: Path, host: str = "127.0.0.1", port: int = DEFAULT_PORT,
+                reports: Path | None = None) -> ThreadingHTTPServer:
     """The viewer server (not started). Refuses any address that is not loopback."""
     if host not in LOOPBACK_HOSTS:
         logger.error("viewer must listen on this computer only, not %s", host)
@@ -145,16 +148,19 @@ def make_server(root: Path, host: str = "127.0.0.1", port: int = DEFAULT_PORT
             address_family = socket.AF_INET6
 
         cls = V6
-    server = cls((host, port), make_handler(root))
+    server = cls((host, port), make_handler(root, reports))
     server.daemon_threads = True
     return server
 
 
-def serve(root: Path, host: str = "127.0.0.1", port: int = DEFAULT_PORT) -> None:
-    server = make_server(root, host, port)
+def serve(root: Path, host: str = "127.0.0.1", port: int = DEFAULT_PORT,
+          reports: Path | None = None) -> None:
+    server = make_server(root, host, port, reports)
     shown = f"[{host}]" if ":" in host else host
     print(f"Live training dashboard: http://{shown}:{server.server_address[1]}/")
     print(f"Reading live files under: {root}")
+    if reports is not None:
+        print(f"Reading the search results under: {reports / 'search'}")
     print("SIMULATED results only. Read-only. Press Ctrl+C to stop the viewer "
           "(training is not affected).")
     try:
