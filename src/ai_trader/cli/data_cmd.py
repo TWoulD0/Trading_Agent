@@ -19,12 +19,13 @@ from pathlib import Path
 from typing import Any
 
 from ai_trader.config import AppConfig
-from ai_trader.data import pipeline, quality, spread, storage, timezone
+from ai_trader.data import instruments, pipeline, quality, spread, storage, timezone
 
 logger = logging.getLogger(__name__)
 
 EXIT_OK = 0
 EXIT_FAIL = 1
+LEGACY_M1_SYMBOL = "GOLD"
 
 
 def add_data_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
@@ -32,7 +33,8 @@ def add_data_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[ty
     dsub = data.add_subparsers(dest="data_command", required=True)
 
     ext = dsub.add_parser("mt5-extract", help="read-only MT5 read: specs, H1/H4/D1 bars, tick")
-    ext.add_argument("--symbol", default=None, help="gold symbol name (default: auto)")
+    ext.add_argument("--symbol", default=None,
+                     help="XM symbol, e.g. GOLD or EURUSD (default: auto-pick gold)")
 
     tck = dsub.add_parser("mt5-tick", help="read-only: latest tick time vs the PC clock")
     tck.add_argument("--symbol", required=True, help="XM symbol, e.g. GOLD")
@@ -55,6 +57,9 @@ def add_data_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[ty
                     help="also check against Dukascopy UTC bars (e.g. XAUUSD)")
     tz.add_argument("--start", default=None,
                     help="use bars from this raw date on (e.g. 2015-07-01)")
+    tz.add_argument("--rule-from", default=None,
+                    help="use the clock rule already proven on this symbol of the same "
+                         "server (e.g. GOLD), checked with this symbol's session anchors")
     tz.add_argument("--tick-offset", type=int, default=None,
                     help="offset from the live tick (default: from the last mt5-extract report)")
 
@@ -65,16 +70,32 @@ def add_data_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[ty
                     help="price point size (default: from the last mt5-extract report)")
 
 
-def _report_dir(config: AppConfig) -> Path:
-    return config.paths.reports_dir / "m1"
+def m1_report_dir(reports_dir: Path, symbol: str | None) -> Path:
+    """M1 reports of one symbol: ``reports/m1/<symbol>/``.
+
+    The gold track (M1-M5) wrote its files straight into ``reports/m1/`` before
+    symbols got their own folders (D-101). For GOLD that old folder is still used when
+    ``reports/m1/GOLD/`` does not exist, so the M3-M5 commands keep working.
+    """
+    base = reports_dir / "m1"
+    if not symbol:
+        return base
+    folder = base / symbol
+    if symbol == LEGACY_M1_SYMBOL and not folder.is_dir():
+        return base
+    return folder
+
+
+def _report_dir(config: AppConfig, symbol: str | None) -> Path:
+    return m1_report_dir(config.paths.reports_dir, symbol)
 
 
 def _print(data: Any) -> None:
     print(json.dumps(data, indent=2, default=str))
 
 
-def _last_extract(config: AppConfig) -> dict[str, Any]:
-    path = _report_dir(config) / "mt5_extract.json"
+def _last_extract(config: AppConfig, symbol: str) -> dict[str, Any]:
+    path = _report_dir(config, symbol) / "mt5_extract.json"
     if not path.is_file():
         logger.error("no mt5-extract report at %s", path)
         raise FileNotFoundError(f"run 'data mt5-extract' first (missing {path})")
@@ -114,7 +135,7 @@ def run_mt5_extract(config: AppConfig, symbol: str | None) -> int:
             }
     report["bar_limit_warning"] = any(
         v["bars"]["hit_bar_limit"] for v in report["timeframes"].values())
-    pipeline.write_json(_report_dir(config) / "mt5_extract.json", report)
+    pipeline.write_json(_report_dir(config, name) / "mt5_extract.json", report)
     _print(report)
     return EXIT_OK
 
@@ -129,7 +150,7 @@ def run_mt5_tick(config: AppConfig, symbol: str) -> int:
         now = datetime.now(UTC)
     tick = timezone.offset_from_tick(tick_raw, now)
     report = asdict(tick) | {"tick_time_raw": tick_raw.isoformat(), "pc_utc": now.isoformat()}
-    path = _report_dir(config) / f"mt5_tick_{now.strftime('%Y%m%dT%H%M%SZ')}.json"
+    path = _report_dir(config, symbol) / f"mt5_tick_{now.strftime('%Y%m%dT%H%M%SZ')}.json"
     pipeline.write_json(path, report)
     _print(report)
     return EXIT_OK if tick.status == "clear" else EXIT_FAIL
@@ -145,7 +166,7 @@ def run_mt5_tick_spread(config: AppConfig, symbol: str, start: str, end: str) ->
         ticks = mr.copy_ticks(mt5, symbol, t0, t1)
         bars = mr.copy_bars_range(mt5, symbol, "H1", t0, t1)
     table = spread.tick_spread_vs_bars(ticks, bars, point)
-    out = _report_dir(config)
+    out = _report_dir(config, symbol)
     out.mkdir(parents=True, exist_ok=True)
     table.to_csv(out / "tick_spread_vs_bars.csv")
     summary = spread.summarize_uplift(table) | {"ticks": len(ticks), "start_raw": start,
@@ -158,7 +179,7 @@ def run_mt5_tick_spread(config: AppConfig, symbol: str, start: str, end: str) ->
 def _import_dukascopy(config: AppConfig, args: argparse.Namespace) -> int:
     result = pipeline.import_dukascopy(args.bid, args.ask, args.symbol, args.timeframe,
                                        config.paths.datasets_dir)
-    pipeline.write_json(_report_dir(config) / f"dukascopy_{args.timeframe}.json", result)
+    pipeline.write_json(_report_dir(config, None) / f"dukascopy_{args.timeframe}.json", result)
     _print(result)
     return EXIT_OK
 
@@ -166,20 +187,28 @@ def _import_dukascopy(config: AppConfig, args: argparse.Namespace) -> int:
 def _tz_proof(config: AppConfig, args: argparse.Namespace) -> int:
     tick = args.tick_offset
     if tick is None:
-        tick = _last_extract(config)["tick_offset"]["offset_h"]
-    result = pipeline.prove_offset(args.symbol, args.duka_symbol, config.paths.datasets_dir,
-                                   tick, start=args.start)
-    pipeline.write_json(_report_dir(config) / "tz_proof.json", result)
+        tick = _last_extract(config, args.symbol)["tick_offset"]["offset_h"]
+    session = instruments.instrument(args.symbol).session
+    if args.rule_from:
+        result = pipeline.prove_with_server_rule(
+            args.symbol, args.rule_from, config.paths.datasets_dir, tick, session=session,
+            start=args.start)
+    else:
+        result = pipeline.prove_offset(args.symbol, args.duka_symbol,
+                                       config.paths.datasets_dir, tick, start=args.start,
+                                       session=session)
+    pipeline.write_json(_report_dir(config, args.symbol) / "tz_proof.json", result)
     _print({k: v for k, v in result.items() if k not in ("weeks", "anchor_weeks")})
     return EXIT_OK if result["verdict"] == "PROVEN" else EXIT_FAIL
 
 
 def _spread_profile(config: AppConfig, args: argparse.Namespace) -> int:
     point = args.point if args.point is not None else \
-        float(_last_extract(config)["specs"]["point"])
+        float(_last_extract(config, args.symbol)["specs"]["point"])
     result = pipeline.build_spread_profiles(args.symbol, args.duka_symbol, point,
-                                            config.paths.datasets_dir, _report_dir(config))
-    pipeline.write_json(_report_dir(config) / "spread_profile.json", result)
+                                            config.paths.datasets_dir,
+                                            _report_dir(config, args.symbol))
+    pipeline.write_json(_report_dir(config, args.symbol) / "spread_profile.json", result)
     _print(result)
     return EXIT_OK
 

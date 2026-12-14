@@ -12,7 +12,7 @@ import logging
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 
-from ai_trader.environments.specs import AccountSpec, SymbolSpec
+from ai_trader.environments.specs import CALC_MODE_FOREX, AccountSpec, SymbolSpec
 from ai_trader.risk.sizing import margin_required
 
 logger = logging.getLogger(__name__)
@@ -44,6 +44,24 @@ SAMPLE_CASES: tuple[Case, ...] = (
     Case(1, 2.345, 4200.00, 4185.30),
     Case(-1, 0.1, 4200.00, 4250.00),
 )
+
+
+# Forex pairs (EURUSD): prices across the pair's long-run range, same lot sizes (M5b).
+FX_SAMPLE_CASES: tuple[Case, ...] = (
+    Case(1, 0.01, 1.08300, 1.08310),
+    Case(-1, 0.01, 1.08300, 1.08310),
+    Case(1, 0.013, 1.10555, 1.10110),
+    Case(-1, 0.027, 1.17025, 1.16075),
+    Case(1, 0.5, 1.25000, 1.25001),
+    Case(-1, 1.0, 1.00000, 1.05000),
+    Case(1, 2.345, 1.42000, 1.41853),
+    Case(-1, 0.1, 0.96000, 0.97000),
+)
+
+
+def sample_cases_for(spec: SymbolSpec) -> tuple[Case, ...]:
+    """Cases at the symbol's price level: forex pairs or gold."""
+    return FX_SAMPLE_CASES if spec.calc_mode == CALC_MODE_FOREX else SAMPLE_CASES
 
 
 def sim_profit(case: Case, spec: SymbolSpec) -> float:

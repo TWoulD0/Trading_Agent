@@ -55,14 +55,15 @@ def run_mt5_crosscheck(config: AppConfig, symbol: str) -> int:
         spec = symbol_spec_from_mapping(mr.symbol_specs(mt5, symbol))
         account = AccountSpec(leverage=float(acct.leverage))
         result = crosscheck.compare(
-            crosscheck.SAMPLE_CASES, spec, account,
+            crosscheck.sample_cases_for(spec), spec, account,
             lambda side, lots, p0, p1: mr.calc_profit(mt5, symbol, side, lots,
                                                          price_open=p0, price_close=p1),
             lambda side, lots, price: mr.calc_margin(mt5, symbol, side, lots, price),
         )
     report = {"symbol": symbol, "account_leverage": acct.leverage,
               "margin_mode": acct.margin_mode} | result
-    pipeline.write_json(config.paths.reports_dir / "m2" / "mt5_crosscheck.json", report)
+    name = "mt5_crosscheck.json" if symbol == "GOLD" else f"mt5_crosscheck_{symbol}.json"
+    pipeline.write_json(config.paths.reports_dir / "m2" / name, report)
     _print(report)
     return EXIT_OK if result["passed"] else EXIT_FAIL
 
@@ -95,14 +96,17 @@ def load_fixture_bars(fixtures: Path) -> pd.DataFrame:
 
 def run_fixture(fixtures: Path, seed: int) -> int:
     """Offline demo run: proves the simulator runs end to end on real XM bars."""
-    from ai_trader.environments.market_data import CostConfig, prepare_market_data  # noqa: PLC0415
+    from ai_trader.environments.market_data import (  # noqa: PLC0415
+        default_costs,
+        prepare_market_data,
+    )
     from ai_trader.environments.simulator import Simulator, run_targets  # noqa: PLC0415
     from ai_trader.environments.specs import load_symbol_spec  # noqa: PLC0415
 
     bars = load_fixture_bars(fixtures)
     n = len(bars)
     spec = load_symbol_spec(fixtures / "xm_gold_specs.json")
-    sim = Simulator(prepare_market_data(bars, spec, CostConfig()), spec)
+    sim = Simulator(prepare_market_data(bars, spec, default_costs(spec)), spec)
     rng = np.random.default_rng(seed)
     run_targets(sim, rng.choice([-1, 0, 1], size=n, p=[0.05, 0.9, 0.05]))
     report = {"seed": seed, "summary": sim.summary(), "reconcile": sim.reconcile(),

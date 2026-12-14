@@ -26,12 +26,14 @@ import numpy as np
 import pandas as pd
 
 from ai_trader.data.bars import ASK_COLUMNS, timeframe_delta, validate_bars
+from ai_trader.data.instruments import MarketSession, instrument
 from ai_trader.environments import market_hours
 from ai_trader.environments.specs import SymbolSpec
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_SPREAD_UPLIFT = 1.12  # M1: mean tick spread / bar spread (DECISIONS D-025)
+DEFAULT_SPREAD_UPLIFT = 1.12  # M1 gold: mean tick spread / bar spread (DECISIONS D-025)
+# Other symbols use their own measured uplift: ``instruments.instrument(sym).spread_uplift``.
 
 GAP_CONTIGUOUS = "contiguous"
 GAP_MARKET_CLOSED = "market_closed"
@@ -89,6 +91,14 @@ class MarketData:
         return pd.Timedelta(timeframe_delta(self.timeframe))
 
 
+def default_costs(spec: SymbolSpec) -> CostConfig:
+    """Realistic default costs for this symbol: its own measured spread uplift (D-104).
+
+    Unknown symbols raise (fail closed): measure the uplift first.
+    """
+    return CostConfig(spread_uplift=instrument(spec.name).spread_uplift)
+
+
 def cost_spread_points(bars: pd.DataFrame, point: float, costs: CostConfig,
                        profile_points: pd.Series | None = None) -> np.ndarray:
     """Cost spread in points for each bar (see module doc). Raises if any bar has none."""
@@ -119,7 +129,7 @@ def cost_spread_points(bars: pd.DataFrame, point: float, costs: CostConfig,
 
 
 def _classify_gaps(open_utc: pd.DatetimeIndex, tradeable: np.ndarray,
-                   length: pd.Timedelta) -> np.ndarray:
+                   length: pd.Timedelta, session: MarketSession) -> np.ndarray:
     n = len(open_utc)
     gaps = np.empty(n, dtype=object)
     if n == 0:
@@ -130,11 +140,12 @@ def _classify_gaps(open_utc: pd.DatetimeIndex, tradeable: np.ndarray,
     for i in range(n - 1):
         if not tradeable[i + 1]:
             gaps[i] = GAP_OUTSIDE_HOURS
-        elif nxt[i] == close[i] and market_hours.is_market_open(close[i].to_pydatetime()):
+        elif nxt[i] == close[i] and market_hours.is_market_open(close[i].to_pydatetime(),
+                                                                 session):
             gaps[i] = GAP_CONTIGUOUS
         else:
             expected = market_hours.next_tradeable_open(close[i].to_pydatetime(),
-                                                        length.to_pytimedelta())
+                                                        length.to_pytimedelta(), session)
             gaps[i] = GAP_MARKET_CLOSED if nxt[i] == expected else GAP_STALE
     return gaps
 
@@ -161,7 +172,7 @@ def prepare_market_data(bars: pd.DataFrame, spec: SymbolSpec, costs: CostConfig,
         raise _fail("bars with high below open/close or low above open/close")
     length = pd.Timedelta(timeframe_delta(timeframe))
     tradeable = np.array([market_hours.is_bar_tradeable(t.to_pydatetime(),
-                                                        length.to_pytimedelta())
+                                                        length.to_pytimedelta(), spec.session)
                           for t in open_utc])
     spread = cost_spread_points(bars, spec.point, costs, profile_points)
     if not math.isfinite(float(spread.max())):
@@ -172,6 +183,6 @@ def prepare_market_data(bars: pd.DataFrame, spec: SymbolSpec, costs: CostConfig,
         open_raw=bars["time_raw"].to_numpy(dtype="datetime64[ns]"),
         open=o, high=h, low=lo, close=c,
         spread_points=spread,
-        gap_after=_classify_gaps(open_utc, tradeable, length),
+        gap_after=_classify_gaps(open_utc, tradeable, length, spec.session),
         tradeable=tradeable,
     )

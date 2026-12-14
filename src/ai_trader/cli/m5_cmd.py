@@ -7,7 +7,8 @@
 - ``final``: the sealed test, **once**. Refused if the lock file exists or the
   candidate failed the validation screen. Writes the G1-G9 gate report.
 
-Real data: everything under ``reports/m5/``. ``--fixture`` (smoke run on the committed
+Real data: everything under ``reports/m5/`` (gold) or ``reports/m5-<symbol>/`` (other
+symbols, for example ``m5-eurusd``). ``--fixture`` (smoke run on the committed
 XM slice, not research) uses ``reports/m5-fixture/`` so it never touches the real lock.
 """
 
@@ -66,15 +67,24 @@ def _read(path: Path) -> dict[str, Any]:
         raise _fail(f"{path} is not valid JSON: {exc}") from exc
 
 
-def m5_dir(config: AppConfig, fixture: bool) -> Path:
-    return config.paths.reports_dir / ("m5-fixture" if fixture else "m5")
+def m5_stage(fixture: bool, symbol: str = "GOLD") -> str:
+    """Folder name of an M5 run. Gold keeps ``m5``; other symbols get their own folder
+    (``m5-eurusd``), so each symbol has its own selection, walk-forward and sealed-test
+    lock (D-105)."""
+    if fixture:
+        return "m5-fixture"
+    return "m5" if symbol == "GOLD" else f"m5-{symbol.lower()}"
+
+
+def m5_dir(config: AppConfig, fixture: bool, symbol: str = "GOLD") -> Path:
+    return config.paths.reports_dir / m5_stage(fixture, symbol)
 
 
 def run_m5(config: AppConfig, args: argparse.Namespace) -> int:
     from ai_trader.agents import m5  # noqa: PLC0415
     from ai_trader.cli.train_cmd import load_research_data  # noqa: PLC0415
 
-    base = m5_dir(config, args.fixture)
+    base = m5_dir(config, args.fixture, args.symbol)
     if args.m5_command == "select":
         sel = m5.select_candidate([_read(p) for p in args.reports],
                                   require_all_presets=not args.fixture,
@@ -96,7 +106,7 @@ def run_m5(config: AppConfig, args: argparse.Namespace) -> int:
     sel = _read(args.selection)
     if args.m5_command == "walk-forward":
         run_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        art = config.paths.artifacts_dir / ("m5-fixture" if args.fixture else "m5") / \
+        art = config.paths.artifacts_dir / m5_stage(args.fixture, args.symbol) / \
             "walk_forward" / run_id
         wf = m5.walk_forward(rd["bars"], rd["spec"], sel, rd["bench"], art,
                              report_cfg=rd["report_cfg"], profile_points=rd["profile"])

@@ -1,9 +1,61 @@
 # Phase status
 
-**Current milestone: none open. M6 (optional dashboard) is done with PR #7; the live training dashboard (M6 extension) is in this PR.** M5 did not pass, so M7 (shadow) and M8 (demo orders) need an explicit owner decision (master plan §14).
+**Current milestone: M5b (EUR/USD research track), data and benchmarks done in this PR.** Gold M5 did not pass (NO EDGE FOUND). M6 and the live dashboard are merged (PR #7, #8). M7 (shadow) and M8 (demo orders) need an explicit owner decision (master plan §14).
+
+## M5b: EUR/USD research track (2026-12-14)
+
+Owner OK (D-101): read-only MT5 for new history; the project is not gold-only. Same frozen protocol and the same trial log as gold (D-106).
+
+| Item | Status | Evidence |
+|---|---|---|
+| XM symbol and specs (read-only) | Done (PC) | `EURUSD`, forex mode, EUR margin; `tests/fixtures/xm_eurusd_specs.json`; D-102 |
+| Simulator profit and margin vs MT5 calculators | Pass 8/8 (PC) | `sim mt5-crosscheck --symbol EURUSD`; D-102 |
+| H1/H4/D1 history (read-only) | Done (PC) | 180,579 H1 bars from 1971 (usable from 2015-06-28); D-103 |
+| Forex market hours (Sun 17:00–Fri 17:00 New York, no daily break) | Done | `data/instruments.py`, `environments/market_hours.py`; `tests/unit/test_instruments_fx.py` (real EURUSD fixture slice) |
+| Time offset (gold server rule, checked) | PROVEN, medium (PC) | 588/593 week opens agree, the 5 others in DST mismatch weeks; live tick +2; D-103 |
+| Spread uplift | 1.28 (PC) | 648,784 ticks, one week; D-104 |
+| No gold hardcoding in specs, hours, costs, folders | Done | `default_costs(spec)`, per-symbol specs and folders, own sealed-test lock `reports/m5-eurusd/`; D-105 |
+| TRAIN / VALIDATION / SEALED splits | Done (PC) | table below; D-107 |
+| Benchmark report | Done (PC): **all active benchmarks lose** | `reports/m3/20261214T004126Z/benchmark_report.{json,md}` (local only); D-108 |
+| PPO on EUR/USD | Not run (owner decides; long) | commands below |
+
+### EUR/USD splits (fixed for M5b)
+
+Snapshot `mt5_xm/EURUSD/H1/20261214T004126Z`, data id `ca12084cf7dcc491`, 71,174 bars (2015-06-28 21:00 UTC to 2026-12-13 23:00 UTC), warm-up 479 bars.
+
+| Split | First trading day | Last trading day |
+|---|---|---|
+| TRAIN | 2015-07-27 | 2022-05-06 |
+| VALIDATION | 2022-05-23 | 2024-08-23 |
+| SEALED TEST (**not used**) | 2024-09-09 | 2026-12-14 |
+
+Walk-forward folds: 12. Trials logged: 46 of 300 (35 gold + 11 EUR/USD benchmarks). EUR/USD price on validation: +6.0%.
+
+### EUR/USD benchmark results (validation, after costs, 10,000 USD start)
+
+| Benchmark | Selected variant | Val net USD | Val Sharpe | Val max DD | Val trades | WF Sharpe | WF profitable folds | G6 stress net USD |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| flat | flat | 0.00 | 0.00 | 0.00% | 0 | 0.00 | 0% | 0.00 |
+| random (median seed) | seed 0 | −1,386.03 | −1.61 | 14.13% | 497 | −0.59 | 33% | n/a |
+| buy-and-hold | — | −207.56 | −0.38 | 5.32% | 17 | −0.82 | 25% | −263.70 |
+| trend | EMA 50/200 | −204.11 | −0.18 | 6.23% | 155 | −0.56 | 33% | −497.49 |
+| breakout | Donchian 120 | −557.64 | −0.59 | 11.15% | 138 | −0.72 | 25% | −735.96 |
+| SMC rules | max hold 48, sweep 6 | −847.58 | −1.92 | 9.58% | 130 | −0.84 | 42% | −1,128.67 |
+| gradient boosting | threshold 0.60 | −1,445.10 | −3.08 | 15.17% | 831 | −3.36 | 0% | −2,648.26 |
+
+Best active benchmark: trend (−0.18). Costs: EUR/USD spread is about 14% of an hourly ATR vs about 8% for gold (D-109), so XM Standard EUR/USD is the more expensive market per move.
+
+### If the owner wants PPO on EUR/USD (PC, long: about 1–2 h for all three)
+
+The same pre-registered M5 presets (15 more trials):
+
+1. `python -m ai_trader train ppo --symbol EURUSD --preset m5-a-cost`
+2. `python -m ai_trader train ppo --symbol EURUSD --preset m5-b-every4`
+3. `python -m ai_trader train ppo --symbol EURUSD --preset m5-c-every12`
+4. `python -m ai_trader m5 select --symbol EURUSD --reports <the three ppo_report.json under reports/m5-eurusd/>`
 
 M0: done and merged (PR #1, 2026-12-12).
-M1: done and merged (PR #2, 2026-12-13). Still open from M1: the live tick offset check when the market is open (`python -m ai_trader data mt5-tick --symbol GOLD`, expected offset 2).
+M1: done and merged (PR #2, 2026-12-13). The live tick offset check was done on 2026-12-14: offset 2, as expected (D-110).
 M2: done and merged (PR #3, 2026-12-13).
 M3: done and merged (PR #4, 2026-12-13).
 M4: done and merged (PR #5, 2026-12-13). Result: NO EDGE FOUND on validation for PPO v1 (below).

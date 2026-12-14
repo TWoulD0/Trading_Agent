@@ -9,8 +9,9 @@ Three pieces of evidence:
    daylight-saving steps show up cleanly (DST changes happen at weekends, when gold
    is closed).
 3. ``session_anchor_offsets``: a weaker check that needs no reference. Gold opens on
-   Sunday at 18:00 New York time and pauses daily 17:00-18:00 New York; the raw hours of
-   those events imply an offset.
+   Sunday at 18:00 New York time and pauses daily 17:00-18:00 New York; forex opens on
+   Sunday at 17:00 New York with no daily pause. The raw hours of those events imply an
+   offset.
 
 ``fit_offset_rule`` then finds one simple rule (fixed offset, or a base offset plus US or
 EU daylight saving) that agrees with every clear week. If no rule agrees, or too few
@@ -27,6 +28,8 @@ from zoneinfo import ZoneInfo
 
 import numpy as np
 import pandas as pd
+
+from ai_trader.data.instruments import METALS, MarketSession
 
 logger = logging.getLogger(__name__)
 
@@ -145,14 +148,18 @@ class AnchorWeek:
     clear: bool
 
 
-def session_anchor_offsets(broker: pd.DataFrame, min_events: int = 3) -> list[AnchorWeek]:
-    """Offsets implied by gold's fixed session times; needs no other data source.
+def session_anchor_offsets(broker: pd.DataFrame, min_events: int = 3,
+                           session: MarketSession = METALS) -> list[AnchorWeek]:
+    """Offsets implied by fixed session times; needs no other data source.
 
-    Gold (CME/OTC) opens on Sunday at 18:00 New York time and pauses daily from 17:00 to
-    18:00 New York time. So:
+    Gold (CME/OTC, the default ``session``) opens on Sunday at 18:00 New York time and
+    pauses daily from 17:00 to 18:00 New York time. So:
 
     - the first H1 bar after a weekend gap (over 40 h) should be 18:00 New York;
     - a single missing H1 bar on a weekday should be 17:00 New York.
+
+    Forex opens on Sunday at 17:00 New York and has no daily pause, so only the week
+    open counts (one event per week: use ``min_events=1``).
 
     For each such event we find the lag that makes it true. A week is clear when it
     has at least ``min_events`` events and they all agree. This is weaker than a
@@ -163,10 +170,11 @@ def session_anchor_offsets(broker: pd.DataFrame, min_events: int = 3) -> list[An
     diff = t.diff()
     events: list[tuple[pd.Timestamp, int | None]] = []
     for pos in t.index[diff > pd.Timedelta(hours=40)]:
-        events.append((t[pos], _ny_hour_lag(t[pos], WEEK_OPEN_NY_HOUR)))
-    for pos in t.index[diff == pd.Timedelta(hours=2)]:
-        missing = t[pos] - pd.Timedelta(hours=1)
-        events.append((missing, _ny_hour_lag(missing, WEEK_OPEN_NY_HOUR - 1)))
+        events.append((t[pos], _ny_hour_lag(t[pos], session.week_open_hour_ny)))
+    if session.daily_break_hour_ny is not None:
+        for pos in t.index[diff == pd.Timedelta(hours=2)]:
+            missing = t[pos] - pd.Timedelta(hours=1)
+            events.append((missing, _ny_hour_lag(missing, session.daily_break_hour_ny)))
     by_week: dict[str, list[int | None]] = {}
     for when, lag in events:
         key = str(_week_key(pd.DatetimeIndex([when]))[0])
@@ -270,3 +278,63 @@ def offsets_for(broker: pd.DataFrame, proof: OffsetProof) -> pd.Series:
         logger.error(msg)
         raise TimeOffsetError(msg)
     return rule_offsets(proof.rule_kind, proof.rule_base_h, broker["time_raw"])
+
+
+def dst_mismatch_weeks(broker: pd.DataFrame, base: int) -> set[str]:
+    """Weeks in which US and EU daylight saving differ (about 3 weeks a year).
+
+    In those weeks "Sunday 17:00 New York" and "server midnight" are different hours on
+    an EU-DST server, and a broker may open forex at either one. So a session anchor in
+    such a week says little about the server clock.
+    """
+    times = pd.Series(broker["time_raw"].to_numpy(), dtype="datetime64[ns]")
+    us = rule_offsets("us_dst", base, times)
+    eu = rule_offsets("eu_dst", base, times)
+    weeks = pd.Series(_week_key(pd.DatetimeIndex(times)).astype(str))
+    return set(weeks[(us != eu).to_numpy()])
+
+
+def check_known_rule(broker: pd.DataFrame, rule: OffsetProof, anchors: list[AnchorWeek],
+                     min_clear_weeks: int = MIN_CLEAR_WEEKS) -> OffsetProof:
+    """Check a server clock rule proven on another symbol of the same server.
+
+    The clock offset belongs to the server, not to a symbol. The rule passes if every
+    clear anchor week outside the US/EU daylight-saving mismatch weeks agrees with it,
+    and at least ``min_clear_weeks`` weeks agree. Mismatch weeks that disagree are
+    listed in the result (they are allowed, see ``dst_mismatch_weeks``).
+    """
+    if rule.status != "proven" or rule.rule_kind is None or rule.rule_base_h is None:
+        msg = f"the reference rule is not proven: {rule.reason}"
+        logger.error(msg)
+        raise TimeOffsetError(msg)
+    times = pd.Series(broker["time_raw"].to_numpy(), dtype="datetime64[ns]")
+    offs = rule_offsets(rule.rule_kind, rule.rule_base_h, times)
+    weeks = pd.Series(_week_key(pd.DatetimeIndex(times)).astype(str))
+    per_week = pd.DataFrame({"week": weeks, "off": offs}).groupby("week")["off"]
+    mismatch = dst_mismatch_weeks(broker, rule.rule_base_h)
+    clear = [w for w in anchors if w.clear and w.best_lag is not None]
+    agree, bad, allowed = 0, [], []
+    for w in clear:
+        if w.week not in per_week.groups:
+            continue
+        if set(per_week.get_group(w.week).dropna().astype(int)) == {w.best_lag}:
+            agree += 1
+        elif w.week in mismatch:
+            allowed.append(w.week)
+        else:
+            bad.append(w.week)
+    out = OffsetProof("unclear", rule.rule_kind, rule.rule_base_h, clear_weeks=len(clear),
+                      total_weeks=len(anchors), disagreeing_weeks=bad[:50] + allowed[:50],
+                      offsets_seen=sorted({w.best_lag for w in clear if w.best_lag is not None}))
+    if bad:
+        out.reason = (f"{len(bad)} clear weeks outside the DST mismatch weeks disagree with "
+                      f"{rule.rule_kind}+{rule.rule_base_h}")
+    elif agree < min_clear_weeks:
+        out.reason = f"only {agree} weeks agree (need {min_clear_weeks})"
+    else:
+        out.status = "proven"
+        out.reason = (f"{agree} of {len(clear)} clear weeks agree; {len(allowed)} disagree, "
+                      "all in US/EU DST mismatch weeks (allowed)")
+    if out.status != "proven":
+        logger.warning("known rule check failed: %s", out.reason)
+    return out
