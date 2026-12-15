@@ -1,6 +1,6 @@
 # Phase status
 
-**M5d chart pattern finder: done. Result: NO EDGE FOUND (D-128, D-129).** No pattern passed the TRAIN scan in either PC run; no trial was used (91 of 300). The M5c automatic edge search is still running on the PC. It runs in parallel with the M5c automatic edge search (owner OK, 2026-12-14). Both share the trial budget.
+**M5d chart pattern finder: done. Result: NO EDGE FOUND (D-128, D-129).** No pattern passed the TRAIN scan in either PC run; no trial was used (91 of 300). **M5c automatic edge search: done. Result: NO EDGE FOUND (D-130)**: 40 setups, none passed the screen; trial budget used up (298 of 300). It runs in parallel with the M5c automatic edge search (owner OK, 2026-12-14). Both share the trial budget.
 
 ## M5d: chart pattern finder (2026-12-14)
 
@@ -42,7 +42,7 @@ Owner OK: "ok" to the coordinator's proposal (2026-12-14). Pre-registered in cod
 | Automatic walk-forward (G3, G7) for a setup that passes; stop at the first finalist | Done (cloud) | `test_a_passing_setup_gets_walk_forward_then_the_search_stops_as_finalist` |
 | Resume after Ctrl+C, crash, `STOP` file or `--hours` | Done (cloud) | `test_search_resumes_*`, `test_a_crash_is_recorded_*`, `test_time_limit_*` |
 | CLI `search run`, `search status`, `search plan` | Done (cloud) | `tests/unit/test_search_cmd.py`; `tests/integration/test_search_pipeline.py` (marker `torch`, PC only) |
-| Real run on gold | **Running on the PC since 2026-12-14 ~18:45 UTC** | `reports/search/GOLD/20261213T001947Z/` (local only) |
+| Real run on gold | Done (PC, stopped at the budget 2026-12-16 00:13 PC time): **40 setups, none passed the screen, NO EDGE FOUND**; 298 of 300 trials | `reports/search/GOLD/20261213T001947Z/` (local only); D-130 |
 | Search overview on the live page (all setups, progress, charts per agent) | Done | D-122; `tests/unit/test_search_overview.py` |
 | Agent report cards (habits, where it earns, what it looks at) | Done; `search explain` must run on the PC (PyTorch) | D-123; `tests/unit/test_agent_explain.py`, `tests/integration/test_search_pipeline.py` (torch) |
 | Live chart dates (showed 1970) | Fixed (display only) | D-121; `tests/unit/test_live_dashboard.py::test_chart_times_are_real_dates_for_any_time_resolution` |
