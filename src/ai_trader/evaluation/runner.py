@@ -24,7 +24,13 @@ import numpy as np
 import pandas as pd
 
 from ai_trader.environments.market_data import CostConfig, MarketData
-from ai_trader.environments.simulator import FLAT, Simulator, StepRecord, Trade
+from ai_trader.environments.simulator import (
+    FLAT,
+    Simulator,
+    StepRecord,
+    Trade,
+    TradeManagement,
+)
 from ai_trader.environments.specs import AccountSpec, SymbolSpec
 from ai_trader.risk.sizing import RiskConfig
 
@@ -67,17 +73,21 @@ class RunResult:
 def run_policy(policy: Policy, md: MarketData, spec: SymbolSpec, start: int, end: int, *,
                valid: np.ndarray | None = None, account: AccountSpec | None = None,
                costs: CostConfig | None = None, risk: RiskConfig | None = None,
-               delay_bars: int = 0, stop_atr: np.ndarray | None = None) -> RunResult:
+               delay_bars: int = 0, stop_atr: np.ndarray | None = None,
+               management: TradeManagement | None = None,
+               stop_levels: tuple[np.ndarray, np.ndarray] | None = None) -> RunResult:
     """Run ``policy`` on rows ``start .. end-1`` (the state is marked at each close).
 
     ``costs`` must be the same config that built ``md`` (slippage and commission live
-    here, the spread lives in ``md``). ``stop_atr``: see ``Simulator``.
+    here, the spread lives in ``md``). ``stop_atr``, ``management``, ``stop_levels``: see
+    ``Simulator``.
     """
     if not 0 <= start < end - 1 or end > len(md):
         raise _fail(f"bad span {start}..{end} for {len(md)} bars")
     if delay_bars < 0:
         raise _fail("delay_bars must not be negative")
-    sim = Simulator(md, spec, account=account, costs=costs, risk=risk, stop_atr=stop_atr)
+    sim = Simulator(md, spec, account=account, costs=costs, risk=risk, stop_atr=stop_atr,
+                    management=management, stop_levels=stop_levels)
     sim.reset(start)
     pending: deque[int] = deque([FLAT] * delay_bars)
     invalid = 0
@@ -93,9 +103,10 @@ def run_policy(policy: Policy, md: MarketData, spec: SymbolSpec, start: int, end
         if delay_bars:
             pending.append(target)
             target = pending.popleft()
-        if t == end - 2:
+        final = t == end - 2
+        if final:
             target = FLAT
-        sim.step(target)
+        sim.step(target, final=final)
     sim.reconcile()
     last = sim.history[-1]
     final = last.equity

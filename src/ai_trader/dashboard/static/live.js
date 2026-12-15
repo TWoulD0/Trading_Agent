@@ -9,7 +9,10 @@ const C = {
   text: "#e9ebef", text2: "#9aa3b2", text3: "#6c7584", grid: "#232833", border: "#272d38",
   accent: "#338ced", long: "#338ced", short: "#e76624", win: "#0aac23", loss: "#eb6263",
   warn: "#d28e05", up: "#a5afbe", down: "#566072", flat: "#6c7584", surface: "#161a21",
+  support: "#2bb3a3", resistance: "#a970ff", sl: "#eb6263", tp: "#0aac23",
 };
+const MAX_SLTP_TRADES = 60; // draw stop loss / take profit lines when this few are visible
+const MAX_LEVEL_BARS = 2500; // draw support / resistance when this few bars are visible
 
 const S = {
   runs: [], runId: null, run: null, prices: null, pricesKey: null,
@@ -178,7 +181,11 @@ function drawPrice() {
   for (let i = i0; i < i1; i++) { if (P.l[i] < lo) lo = P.l[i]; if (P.h[i] > hi) hi = P.h[i]; }
   const trades = (S.check && S.check.trades) || [];
   const vis = trades.filter((t) => t.exit_bar >= i0 && t.entry_bar < i1);
-  for (const t of vis) { lo = Math.min(lo, t.entry_price, t.exit_price); hi = Math.max(hi, t.entry_price, t.exit_price); }
+  const sltp = vis.length <= MAX_SLTP_TRADES;
+  for (const t of vis) {
+    lo = Math.min(lo, t.entry_price, t.exit_price); hi = Math.max(hi, t.entry_price, t.exit_price);
+    if (sltp) for (const v of [t.initial_stop, t.take_profit]) if (isNum(v)) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  }
   const pad = (hi - lo) * 0.06 || 1; lo -= pad; hi += pad;
   const x = (i) => PR.L + (i - i0 + 0.5) * bw;
   const y = (p) => PR.T + (hi - p) / (hi - lo) * plotH;
@@ -215,6 +222,41 @@ function drawPrice() {
     for (let i = i0; i < i1; i += stride) (i === i0 ? ctx.moveTo(x(i), y(P.c[i])) : ctx.lineTo(x(i), y(P.c[i])));
     ctx.stroke();
   }
+  // support / resistance (M5e replays): price levels known at each bar's close
+  if (P.levels && nv <= MAX_LEVEL_BARS) {
+    for (const [key, col] of [["support", C.support], ["resistance", C.resistance]]) {
+      const lv = P.levels[key] || [];
+      ctx.strokeStyle = col; ctx.globalAlpha = 0.65; ctx.lineWidth = 1.2; ctx.beginPath();
+      let open = false;
+      for (let i = i0; i < i1; i++) {
+        const v = lv[i];
+        if (!isNum(v)) { open = false; continue; }
+        const xl = x(i) - bw / 2, xr = x(i) + bw / 2, yy = y(v);
+        if (open) ctx.lineTo(xl, yy); else ctx.moveTo(xl, yy);
+        ctx.lineTo(xr, yy); open = true;
+      }
+      ctx.stroke(); ctx.globalAlpha = 1;
+    }
+  }
+  // stop loss path and take profit of each trade (M5e trade management)
+  const hovT = S.hover && S.hover.trade;
+  for (const t of vis) {
+    if (!(sltp || t === hovT) || !t.stop_path) continue;
+    ctx.lineWidth = t === hovT ? 2 : 1.2; ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = C.sl; ctx.beginPath();
+    t.stop_path.forEach(([bar, stop], k) => {
+      const end = k + 1 < t.stop_path.length ? t.stop_path[k + 1][0] + 1 : t.exit_bar + 1;
+      const xa = x(k === 0 ? bar : bar + 1) - bw / 2, xb = x(end) - bw / 2;
+      if (k === 0) ctx.moveTo(xa, y(stop)); else ctx.lineTo(xa, y(stop));
+      ctx.lineTo(xb, y(stop));
+    });
+    ctx.stroke();
+    if (isNum(t.take_profit)) {
+      ctx.strokeStyle = C.tp; ctx.beginPath();
+      ctx.moveTo(x(t.entry_bar) - bw / 2, y(t.take_profit)); ctx.lineTo(x(t.exit_bar) + bw / 2, y(t.take_profit)); ctx.stroke();
+    }
+    ctx.setLineDash([]);
+  }
   // trades
   const few = vis.length <= 400;
   const hov = S.hover && S.hover.trade;
@@ -242,6 +284,16 @@ function drawPrice() {
   }
   ctx.restore();
   if (!S.check) { ctx.fillStyle = C.text2; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText("No test yet: trades appear after the first validation check.", PR.L + 8, PR.T + 6); }
+  if (P.levels || vis.some((t) => t.stop_path)) {
+    const items = [["support", C.support, false], ["resistance", C.resistance, false], ["stop loss", C.sl, true], ["take profit", C.tp, true]];
+    let lx = PR.L + 8; const ly = PR.T + (S.check ? 8 : 24);
+    ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.lineWidth = 2;
+    for (const [lab, col, dash] of items) {
+      ctx.strokeStyle = col; ctx.setLineDash(dash ? [4, 3] : []);
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 16, ly); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = C.text2; ctx.fillText(lab, lx + 20, ly); lx += 28 + ctx.measureText(lab).width;
+    }
+  }
   cv._map = { x, y, i0, i1, bw, vis };
   drawEquity();
 }
@@ -288,7 +340,11 @@ function tradeTip(t) {
     ["Open", `${t.entry_time.slice(0, 16).replace("T", " ")} at ${fmt(t.entry_price)}`],
     ["Close", `${t.exit_time.slice(0, 16).replace("T", " ")} at ${fmt(t.exit_price)} (${t.exit_reason})`],
     ["Result", `${fmtUsd(t.net_pnl)} after costs (costs ${fmt(t.costs)}, swap ${fmt(t.swap)})`],
-  ];
+  ].concat(isNum(t.initial_stop) ? [
+    ["Stop loss", `start ${fmt(t.initial_stop)} → last ${fmt(t.final_stop)} (moved ${fmtInt(t.stop_moves)}×)`],
+    ["Take profit", isNum(t.take_profit) ? fmt(t.take_profit) : "none"],
+    ["Result in R", isNum(t.r_multiple) ? (t.r_multiple >= 0 ? "+" : "") + fmt(t.r_multiple) + " R" : "n/a"],
+  ] : []);
 }
 function bindPrice() {
   const cv = $("price"), tip = $("price-tip");
@@ -438,6 +494,17 @@ function renderStory() {
   const st = S.run.status, last = st.last, best = st.best, v = st.validation || {};
   const box = $("story"); box.textContent = "";
   const P = (text, cls) => box.append(el("p", cls ? { class: cls } : {}, text));
+  const cfg = st.config || {};
+  if (String(st.experiment || "").startsWith("M5e") && last) {
+    // a fixed rule (M5e), not a trained agent: no practice steps
+    const won = isNum(last.net_profit) && last.net_profit >= 0;
+    P(`Fixed rule, no training: entry "${cfg.entry || "?"}", trade management "${cfg.management || "?"}". The rule only decides when to enter; the stop loss, take profit and stop moves close the trade.`, "lead");
+    P(`On ${v.first_day || "?"} to ${v.last_day || "?"} (validation) it would have ${won ? "made" : "lost"} ${fmtUsd(Math.abs(last.net_profit)).slice(1)} after costs with ${fmtInt(last.trades)} trades, Sharpe ${fmt(last.sharpe)}. Red dashed line: the stop loss, moved up step by step. Green dashed: the take profit. Teal and purple: support and resistance.`);
+    P("Remember: a good score in one test can be luck. The M5e report decides with the full checks (walk-forward, luck check).", "muted");
+    mixBar("mix-train", null); mixBar("mix-val", null);
+    $("seeds").hidden = true;
+    return;
+  }
   if (st.phase === "failed") P(`Training stopped with an error: ${st.error || "unknown"}. Nothing was traded.`, "lead");
   else if (st.phase === "starting") P("Getting ready: loading prices and building the AI.", "lead");
   else if (st.phase === "finished") P(`Training finished after ${fmtInt(st.steps)} steps. The best test (step ${fmtSteps(best && best.step)}) is the version that is kept.`, "lead");
@@ -514,9 +581,11 @@ function renderAdvanced() {
     new Set([0, 2, 3, 4, 5, 6, 7, 8])) : el("p", { class: "muted" }, "No test yet."));
   const tr = $("adv-trades"); tr.textContent = "";
   const trades = (S.check && S.check.trades) || [];
-  tr.append(trades.length ? table(["Side", "Lots", "Open (UTC)", "Open price", "Close (UTC)", "Close price", "Why closed", "Result (USD)"],
-    trades.slice(-200).reverse().map((t) => [t.side === "long" ? "▲ long" : "▼ short", fmt(t.lots), t.entry_time.slice(0, 16).replace("T", " "), fmt(t.entry_price), t.exit_time.slice(0, 16).replace("T", " "), fmt(t.exit_price), t.exit_reason, fmt(t.net_pnl)]),
-    new Set([1, 3, 5, 7])) : el("p", { class: "muted" }, "No trades in the shown test."));
+  const managed = trades.some((t) => isNum(t.initial_stop));
+  const head = ["Side", "Lots", "Open (UTC)", "Open price", "Close (UTC)", "Close price", "Why closed", "Result (USD)"].concat(managed ? ["First SL", "Last SL", "TP", "R"] : []);
+  tr.append(trades.length ? table(head,
+    trades.slice(-200).reverse().map((t) => [t.side === "long" ? "▲ long" : "▼ short", fmt(t.lots), t.entry_time.slice(0, 16).replace("T", " "), fmt(t.entry_price), t.exit_time.slice(0, 16).replace("T", " "), fmt(t.exit_price), t.exit_reason, fmt(t.net_pnl)].concat(managed ? [fmt(t.initial_stop), fmt(t.final_stop), isNum(t.take_profit) ? fmt(t.take_profit) : "–", isNum(t.r_multiple) ? fmt(t.r_multiple) : "–"] : [])),
+    new Set(managed ? [1, 3, 5, 7, 8, 9, 10, 11] : [1, 3, 5, 7])) : el("p", { class: "muted" }, "No trades in the shown test."));
   const cfgBox = $("adv-config"); cfgBox.textContent = "";
   const cfg = S.run.status.config || {};
   const rows = Object.entries(cfg).map(([k, v]) => [k, typeof v === "object" ? JSON.stringify(v) : String(v)]);

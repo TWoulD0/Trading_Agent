@@ -121,16 +121,51 @@ def unix_seconds(times: Any) -> np.ndarray:
     return pd.DatetimeIndex(times).as_unit("s").asi8.astype(np.int64)
 
 
-def price_payload(md: MarketData, span: Span) -> dict[str, Any]:
-    """The bars of ``span`` (bid prices, bar open time in UTC seconds)."""
+def _levels_list(x: np.ndarray) -> list[float | None]:
+    return [round(float(v), 2) if math.isfinite(v) else None for v in x]
+
+
+def price_payload(md: MarketData, span: Span,
+                  levels: dict[str, np.ndarray] | None = None) -> dict[str, Any]:
+    """The bars of ``span`` (bid prices, bar open time in UTC seconds). ``levels``
+    (optional, M5e): ``support`` / ``resistance`` price per bar (all rows, NaN: none),
+    known at that bar's close; shown as lines on the chart."""
     sl = slice(span.start, span.end)
     t = unix_seconds(md.open_utc[sl])
-    return {"format": FORMAT_VERSION, "label": SIMULATED, "span": span.name,
-            "first_day": span.first_day, "last_day": span.last_day,
-            "timeframe": md.timeframe, "start_row": span.start, "price": "bid",
-            "t": t.tolist(), "o": np.round(md.open[sl], 2).tolist(),
-            "h": np.round(md.high[sl], 2).tolist(), "l": np.round(md.low[sl], 2).tolist(),
-            "c": np.round(md.close[sl], 2).tolist()}
+    out = {"format": FORMAT_VERSION, "label": SIMULATED, "span": span.name,
+           "first_day": span.first_day, "last_day": span.last_day,
+           "timeframe": md.timeframe, "start_row": span.start, "price": "bid",
+           "t": t.tolist(), "o": np.round(md.open[sl], 2).tolist(),
+           "h": np.round(md.high[sl], 2).tolist(), "l": np.round(md.low[sl], 2).tolist(),
+           "c": np.round(md.close[sl], 2).tolist()}
+    if levels is not None:
+        out["levels"] = {k: _levels_list(np.asarray(v, dtype=float)[sl])
+                         for k, v in levels.items()}
+    return out
+
+
+def _stop_path(run: RunResult, entry: int, exit_: int) -> list[list[float]]:
+    """[bar, stop] at each close where the stop of the open trade changed (relative
+    bars). The stop at a close works from the next bar."""
+    path: list[list[float]] = []
+    k0 = max(0, entry - run.history[0].index)
+    for rec in run.history[k0:k0 + (exit_ - entry) + 1]:
+        if entry <= rec.index < exit_ and math.isfinite(rec.stop):
+            stop = round(rec.stop, 2)
+            if not path or path[-1][1] != stop:
+                path.append([rec.index - run.start, stop])
+    return path
+
+
+def _managed_fields(run: RunResult, tr: Any) -> dict[str, Any]:
+    if not math.isfinite(getattr(tr, "initial_stop", math.nan)):
+        return {}
+    return {"initial_stop": round(tr.initial_stop, 2), "final_stop": round(tr.stop, 2),
+            "take_profit": round(tr.take_profit, 2) if math.isfinite(tr.take_profit)
+            else None,
+            "r_multiple": round(tr.r_multiple, 2) if math.isfinite(tr.r_multiple) else None,
+            "stop_moves": tr.stop_moves,
+            "stop_path": _stop_path(run, tr.entry_index, tr.exit_index)}
 
 
 def check_payload(step: int, metrics: dict[str, Any], run: RunResult,
@@ -142,7 +177,8 @@ def check_payload(step: int, metrics: dict[str, Any], run: RunResult,
                "entry_price": round(tr.entry_price, 2), "exit_price": round(tr.exit_price, 2),
                "net_pnl": round(tr.net_pnl, 2),
                "costs": round(tr.spread_cost + tr.slippage_cost + tr.commission, 2),
-               "swap": round(tr.swap, 2), "exit_reason": tr.exit_reason}
+               "swap": round(tr.swap, 2), "exit_reason": tr.exit_reason,
+               **_managed_fields(run, tr)}
               for tr in run.trades]
     keep = _thin(len(run.history), MAX_EQUITY_POINTS)
     times = unix_seconds(run.times_utc)
@@ -201,12 +237,13 @@ class LiveRecorder:
         self.status.update(changes, updated_utc=_now())
         _write_json(self.folder / STATUS, self.status)
 
-    def start(self, md: MarketData, validation: Span) -> None:
+    def start(self, md: MarketData, validation: Span,
+              levels: dict[str, np.ndarray] | None = None) -> None:
         """New run: clear old live files, write the price bars and the first status."""
         def go() -> None:
             for name in (ROLLOUTS, PROGRESS, *CHECK_FILES.values()):
                 (self.folder / name).unlink(missing_ok=True)
-            _write_json(self.folder / PRICES, price_payload(md, validation))
+            _write_json(self.folder / PRICES, price_payload(md, validation, levels))
             self._status(phase="training", validation={
                 "first_day": validation.first_day, "last_day": validation.last_day,
                 "bars": validation.rows})

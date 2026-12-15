@@ -1,6 +1,34 @@
 # Phase status
 
-**M5d chart pattern finder: done. Result: NO EDGE FOUND (D-128, D-129).** No pattern passed the TRAIN scan in either PC run; no trial was used (91 of 300). **M5c automatic edge search: done. Result: NO EDGE FOUND (D-130)**: 40 setups, none passed the screen; trial budget used up (298 of 300). It runs in parallel with the M5c automatic edge search (owner OK, 2026-12-14). Both share the trial budget.
+**M5e trade management + market structure: code done (cloud), real-data run pending on the owner's PC.** Owner approved a new M5e budget of 100 trials (D-132). Earlier: M5d and M5c both NO EDGE FOUND (D-129, D-130); 298 of the first 300 trials used. Lessons from all experiments: `docs/LESSONS.md`.
+
+## M5e: trade management + market structure (2026-12-15)
+
+Owner idea (2026-12-15): stop loss and take profit, the owner's stop ladder (1R → break-even, 2R → 1R, …), trend / reversal / support / resistance / breakout / failed breakout, and a vote team of different rules. Pre-registered in code and in D-132..D-138 before any real-data result. **The sealed test is never opened.**
+
+| Item | Status | Evidence |
+|---|---|---|
+| Lessons from all earlier experiments | Done | `docs/LESSONS.md` |
+| New budget: 100 M5e trials; DSR counts all trials; G2 floor 0.8 above 300 | Owner OK (2026-12-15 23:05 UTC) | D-132; `tests/regression/test_managed_report.py::test_m5e_budget_is_checked_before_anything_runs`, `test_old_trials_do_not_use_the_m5e_budget` |
+| Simulator: stop loss = 1R, risk sizing at 1R, take profit, ladder, swing stop, time exit, no re-entry after a managed exit | Done (cloud) | D-133; `tests/unit/test_trade_management.py` (hand-calculated cases) |
+| Worst case inside an H1 bar (stop before target; a stop move works from the next bar; gaps) | Done (cloud) | D-134; `test_stop_and_take_profit_in_one_bar_counts_as_the_stop`, `test_the_bar_that_earns_a_move_can_still_hit_the_old_stop`, gap tests |
+| No future bars in managed runs; cash reconciles | Done (cloud) | `test_random_runs_reconcile_and_never_read_future_bars` (4 management styles) |
+| Old behavior unchanged without management | Done (cloud) | all earlier simulator, environment and report tests pass unchanged |
+| Market-structure inputs (15, group `structure`, not in V1) | Done (cloud) | D-135; `tests/unit/test_structure.py`, `tests/unit/test_features_future.py` (all library inputs) |
+| Fixed plan: 6 entries (incl. vote team) × 4 managements = 24 trials, hash `a24c9d9773919e4b` | Done (cloud) | D-136; `test_plan_is_the_pre_registered_one`, `test_vote_team_enters_when_two_rules_agree`, `test_entry_signals_use_only_past_bars` |
+| Report: VALIDATION + screen + walk-forward, never the sealed test, re-run adds no trial | Done (cloud, synthetic bars) | D-137; `test_report_logs_every_setup_never_opens_the_test_and_writes_replays` |
+| CLI `eval managed` (`--plan`, `--fixture`) | Done (cloud) | `test_cli_plan_and_fixture_smoke` |
+| Dashboard: stop loss path, take profit, support / resistance, R per trade | Done (cloud; looked at in a browser on the fixture replay, no console errors) | D-138 |
+| Real run on gold | **Pending (PC)** | — |
+
+### How to run it (owner, PC, a few minutes, no PyTorch)
+
+1. `git pull`, then `pytest -m "not live"`.
+2. `python -m ai_trader eval managed --symbol GOLD` (adds 24 trials to the M5e budget of 100).
+3. Read `reports\m5e\GOLD\<snapshot>\managed_report.md`.
+4. Look at the trades: `python -m ai_trader dashboard --live --runs artifacts\m5e`, open `http://127.0.0.1:8765`, pick a setup in "Run".
+
+M5d chart pattern finder: done. Result: NO EDGE FOUND (D-128, D-129).** No pattern passed the TRAIN scan in either PC run; no trial was used (91 of 300). **M5c automatic edge search: done. Result: NO EDGE FOUND (D-130)**: 40 setups, none passed the screen; trial budget used up (298 of 300). It runs in parallel with the M5c automatic edge search (owner OK, 2026-12-14). Both share the trial budget.
 
 ## M5d: chart pattern finder (2026-12-14)
 

@@ -6,6 +6,9 @@
   H1 snapshot in ``datasets/`` (local PC only).
 - ``slow``: the slow-timeframe (H4 / D1) rule report of D-111, same data and splits
   (``reports/slow/``, git-ignored).
+- ``managed``: M5e, structure entry rules x fixed trade management (D-133..D-137):
+  ``reports/m5e/<SYMBOL>/<snapshot>/`` and replay files for ``dashboard --live`` in
+  ``artifacts/m5e/``. ``--plan`` prints the fixed plan only. Never the sealed test.
 
 Reports go to ``reports/m3/`` (git-ignored). The trial log is ``reports/trials.jsonl``.
 """
@@ -116,6 +119,56 @@ def add_eval_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[ty
                     help="symbol specs JSON (default: tests/fixtures/xm_<symbol>_specs.json)")
 
 
+    ma = esub.add_parser("managed", help="M5e: structure rules x trade management "
+                                          "(never the sealed test)")
+    ma.add_argument("--fixture", action="store_true",
+                    help="smoke run on the committed XM fixture (own trial log, tiny splits)")
+    ma.add_argument("--fixtures", type=Path, default=Path("tests/fixtures"))
+    ma.add_argument("--symbol", default="GOLD", help="XM symbol of the snapshot")
+    ma.add_argument("--specs", type=Path, default=None,
+                    help="symbol specs JSON (default: tests/fixtures/xm_<symbol>_specs.json)")
+    ma.add_argument("--plan", action="store_true", help="print the fixed plan and stop")
+
+
+def run_managed(config: AppConfig, args: argparse.Namespace) -> int:
+    from ai_trader.benchmarks import managed as mg  # noqa: PLC0415
+    from ai_trader.evaluation.managed_report import build_managed_report  # noqa: PLC0415
+
+    if args.plan:
+        print(json.dumps({"plan_version": mg.PLAN_VERSION, "plan_hash": mg.plan_hash(),
+                          "setups": [s.name for s in mg.plan()],
+                          "trials": len(mg.plan())}, indent=2))
+        return EXIT_OK
+    from ai_trader.cli.search_cmd import _fixture_bench  # noqa: PLC0415
+    from ai_trader.cli.train_cmd import load_research_data  # noqa: PLC0415
+
+    rd = load_research_data(config, args)
+    stage = "m5e-fixture" if args.fixture else "m5e"
+    if args.fixture:
+        log = TrialLog(config.paths.reports_dir / stage / "trials.jsonl")
+        rd["bench"] = _fixture_bench(config, rd)
+    else:
+        log = TrialLog(config.paths.reports_dir / "trials.jsonl")
+    out = config.paths.reports_dir / stage / args.symbol / rd["sid"]
+    replay = config.paths.artifacts_dir / stage / args.symbol / rd["sid"]
+    report = build_managed_report(rd["bars"], rd["spec"], out, trial_log=log,
+                                  bench=rd["bench"], report_cfg=rd["report_cfg"],
+                                  profile_points=rd["profile"], source=rd["source"],
+                                  replay_dir=replay)
+    print(json.dumps({
+        "out_dir": str(out), "replay_dir": str(replay), "status": report["status"],
+        "plan_hash": report["plan_hash"],
+        "validation": {n: {"sharpe": e["validation"]["sharpe"],
+                           "net_profit": e["validation"]["net_profit"],
+                           "trades": e["validation"]["trades"],
+                           "screen": e["screen"]["passed"]}
+                       for n, e in report["results"].items()},
+        "finalists": report["finalists"],
+        "trials": {"before": report["trials_before"], "after": report["trials_after"]},
+        "sealed_test_used": report["sealed_test_used"]}, indent=2, default=str))
+    return EXIT_OK
+
+
 def run_benchmarks(config: AppConfig, args: argparse.Namespace) -> int:
     spec = load_spec_for(args)
     if args.fixture:
@@ -202,5 +255,7 @@ def run_eval(config: AppConfig, args: argparse.Namespace) -> int:
         return run_benchmarks(config, args)
     if args.eval_command == "slow":
         return run_slow(config, args)
+    if args.eval_command == "managed":
+        return run_managed(config, args)
     logger.error("unknown eval command: %s", args.eval_command)
     return EXIT_FAIL
