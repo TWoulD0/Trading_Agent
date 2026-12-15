@@ -467,6 +467,9 @@ def report_lines(state: dict[str, Any], trials: int,
                    "closed; opening it is an owner decision")
     elif (state.get("last_stop") or {}).get("reason") == "plan_done":
         verdict = gates.NO_EDGE
+    elif (state.get("last_stop") or {}).get("reason") == "budget":
+        verdict = (f"{gates.NO_EDGE} in the setups the trial budget allowed; going on needs "
+                   "an owner decision")
     else:
         verdict = "running or paused; no finalist so far"
     stop = state.get("last_stop") or {}

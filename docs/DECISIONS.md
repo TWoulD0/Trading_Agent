@@ -2,6 +2,17 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-15 — M5c: automatic edge search result
+
+### Decisions
+- **D-130 Result: NO EDGE FOUND (automatic search, PC run 2026-12-14 18:45 UTC to 2026-12-16 00:13 PC time).** The search stopped by itself at the trial budget (298 of 300 trials; the next setup needs 6), with no errors. **40 of the 141 planned setups** were run (240 trials). **No setup passed the screen**, so none reached the walk-forward test and there is no finalist. The sealed test was not used.
+  - All 40 failed the Deflated Sharpe check (needs 0.95; best 0.17).
+  - 39 of 40 had fewer than 100 validation trades; the only one above (setup 010, 126 trades) had Sharpe 0.07.
+  - 32 of 40 had a team validation Sharpe below 0.70. Top 5 by team Sharpe: 040 (1.32, +264 USD, 37 trades), 027 (1.22, +106, 28), 021 (1.20, +265, 48), 038 (1.18, +65, 5), 013 (1.04, +103, 8). They passed Sharpe, benchmark, profit and G6 stress, and failed trades and DSR: high Sharpe on very few trades, which is what luck looks like after many tries.
+  - Interruptions: the PC was shut down once (2026-12-15 01:29); the search resumed from its state; repeated trials counted once.
+- **D-131 Recommendation: do not raise the trial budget to run the other 101 setups.** More tries of the same kind make a lucky winner more likely, not a real one. Only 2 trials remain; any new experiment needs an owner decision on the budget first (RESEARCH_PROTOCOL §8).
+- Note: the M5c dashboard decisions recorded as D-122 and D-123 (search overview, agent report cards) share their numbers with M5d's D-122 and D-123; read each by its section.
+
 ## 2026-12-14 — M5d: chart pattern finder (cloud thread)
 
 The owner wrote (2026-12-14): make the agent "read the chart again and again and find things that really need to tests and then make agent enter the trades from what we notice". The coordinator proposed: find patterns on TRAIN, test them on VALIDATION after XM costs with the same strict rules, trade only what passes. The owner answered "ok", and approved running it in parallel with the M5c search. No MT5, no order code, no real-data run in the cloud, no sealed test.

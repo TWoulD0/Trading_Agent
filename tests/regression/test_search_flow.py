@@ -192,6 +192,8 @@ def test_budget_stops_before_training_and_never_goes_over(world, tmp_path):
     assert "owner decision" in state["last_stop"]["detail"]
     assert log.count() == 6 <= th.trial_budget
     assert [v["status"] for v in state["setups"].values()] == ["done", "pending", "pending"]
+    md = (tmp_path / "state" / search.REPORT_FILE).read_text(encoding="utf-8")
+    assert "NO EDGE FOUND in the setups the trial budget allowed" in md
 
 
 def test_a_changed_plan_or_other_data_is_refused(world, tmp_path):
