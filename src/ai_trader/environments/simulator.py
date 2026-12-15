@@ -19,6 +19,21 @@ order, on bar *t+1*:
 
 Nothing at step *t* reads a bar after *t*. Fills belong to *t+1*.
 
+Trade management (optional, ``TradeManagement``; D-133). When it is given, each new
+position gets a stop loss at a chosen distance (this distance is "1R"), an optional take
+profit at ``tp_r`` x R, and an optional stepped stop ("ladder": when the best price
+reaches 1R the stop moves to break-even, at 2R to +1R, and so on). Inside one H1 bar the
+order of the high and the low is unknown, so the simulator assumes the **worst case**:
+
+- the stop is checked before the take profit, so a bar that touches both is a loss;
+- a stop move earned by a bar's high (long) or low (short) works only from the **next**
+  bar, so the bar that earned it can still hit the old stop;
+- a gap through the stop fills at the open (the worse price); a gap through the take
+  profit fills at the take-profit price (never better).
+
+Without ``TradeManagement`` the simulator behaves exactly as before (M2-M5c results do
+not change; tests check this).
+
 Accounting (§8.5). Every fill stores its bid reference price, spread cost and
 slippage cost, so ``net = bid P&L - spread - slippage - commission + swap`` can be
 checked against the cash balance. Equity = cash + open P&L.
@@ -50,6 +65,9 @@ from ai_trader.risk.sizing import RiskConfig, atr, margin_required, size_positio
 
 logger = logging.getLogger(__name__)
 
+SL_MODES = ("atr", "swing")
+MANAGED_EXITS = ("stop", "stop_gap", "tp", "tp_gap", "time")
+
 FLAT, LONG, SHORT = 0, 1, -1
 ACTIONS: tuple[int, ...] = (SHORT, FLAT, LONG)
 RECONCILE_TOL = 1e-6  # USD per 10,000 USD of balance, see ``reconcile``
@@ -72,6 +90,69 @@ def _fail(msg: str) -> SimulatorError:
 
 
 @dataclass(frozen=True)
+class TradeManagement:
+    """Fixed trade-management rule (plain code outside the model).
+
+    - ``sl_atr``: stop distance in ATR for ``sl_mode="atr"``. This distance is 1R, and
+      the position is sized so that 1R loses ``risk.risk_fraction`` of equity.
+    - ``sl_mode="swing"``: the stop goes behind the latest confirmed swing low (long) or
+      swing high (short), ``swing_buffer_atr`` x ATR beyond it, and the distance is
+      clamped to ``[sl_min_atr, sl_max_atr]`` x ATR. Needs ``stop_levels``.
+    - ``tp_r``: take profit at ``tp_r`` x R (None: no take profit).
+    - ``ladder_start_r`` (None: off), ``ladder_step_r``, ``ladder_lag_r``: when the best
+      price since entry reaches ``start + k*step`` R (k = 0, 1, ...), the stop moves to
+      ``start + k*step - lag`` R. Defaults: 1R -> 0 (break-even), 2R -> 1R, 3R -> 2R ...
+      A stop only moves in the trade's favor.
+    - ``exit_on_signal``: if False, a flat or opposite target does not close an open
+      position; only the stop, take profit or ``max_hold_bars`` do ("the agent only
+      decides when to enter").
+    - ``reenter_same_side``: if False, after a stop / take profit / time exit the same
+      side is not entered again until the target has changed to something else.
+    - ``max_hold_bars``: close at the next allowed open after this many bars (None: off).
+    """
+
+    sl_atr: float = 1.5
+    sl_mode: str = "atr"
+    swing_buffer_atr: float = 0.2
+    sl_min_atr: float = 0.5
+    sl_max_atr: float = 3.0
+    tp_r: float | None = None
+    ladder_start_r: float | None = 1.0
+    ladder_step_r: float = 1.0
+    ladder_lag_r: float = 1.0
+    exit_on_signal: bool = True
+    reenter_same_side: bool = False
+    max_hold_bars: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.sl_mode not in SL_MODES:
+            raise _fail(f"sl_mode must be one of {SL_MODES}, got {self.sl_mode!r}")
+        if not self.sl_atr > 0:
+            raise _fail("sl_atr must be positive (every position needs a stop)")
+        if not 0 < self.sl_min_atr <= self.sl_max_atr:
+            raise _fail("need 0 < sl_min_atr <= sl_max_atr")
+        if self.swing_buffer_atr < 0:
+            raise _fail("swing_buffer_atr must not be negative")
+        if self.tp_r is not None and not self.tp_r > 0:
+            raise _fail("tp_r must be positive when set")
+        if self.ladder_start_r is not None:
+            if not self.ladder_start_r > 0 or not self.ladder_step_r > 0:
+                raise _fail("ladder_start_r and ladder_step_r must be positive")
+            if not 0 < self.ladder_lag_r <= self.ladder_start_r:
+                raise _fail("ladder_lag_r must be in (0, ladder_start_r] (the stop must "
+                            "stay behind the price that moved it)")
+        if self.max_hold_bars is not None and self.max_hold_bars < 1:
+            raise _fail("max_hold_bars must be at least 1 when set")
+
+    def ladder_stop_r(self, best_r: float) -> float | None:
+        """Stop level in R earned by a best excursion of ``best_r`` R, or None."""
+        if self.ladder_start_r is None or not best_r >= self.ladder_start_r:
+            return None
+        k = math.floor((best_r - self.ladder_start_r) / self.ladder_step_r + 1e-9)
+        return self.ladder_start_r + k * self.ladder_step_r - self.ladder_lag_r
+
+
+@dataclass(frozen=True)
 class Fill:
     index: int  # bar of the fill
     time_utc: str
@@ -82,7 +163,7 @@ class Fill:
     spread_cost: float  # USD, buys only (prices are bid)
     slippage_cost: float  # USD
     commission: float  # USD
-    reason: str  # "entry", "exit", "stop", "stop_gap", "halt"
+    reason: str  # "entry", "exit", "stop", "stop_gap", "tp", "tp_gap", "time", "halt"
 
 
 @dataclass
@@ -93,6 +174,11 @@ class Position:
     stop: float
     entry_fill: Fill
     swap: float = 0.0
+    initial_stop: float = math.nan
+    r_dist: float = math.nan  # 1R in price (entry fill to the first stop)
+    tp: float = math.nan  # NaN: no take profit
+    best_r: float = 0.0  # best excursion since entry, in R (managed positions)
+    stop_moves: int = 0
 
 
 @dataclass(frozen=True)
@@ -114,6 +200,10 @@ class Trade:
     swap: float
     net_pnl: float  # price_pnl - commission + swap
     exit_reason: str
+    initial_stop: float = math.nan
+    take_profit: float = math.nan
+    r_multiple: float = math.nan  # price P&L / 1R money risk (managed positions)
+    stop_moves: int = 0
 
 
 @dataclass(frozen=True)
@@ -153,6 +243,7 @@ class StepRecord:
     free_margin: float
     turnover: float  # cumulative traded notional, USD
     events: tuple[str, ...]
+    take_profit: float = math.nan  # NaN when flat or no take profit
 
 
 @dataclass
@@ -166,10 +257,16 @@ class Simulator:
 
     def __init__(self, data: MarketData, spec: SymbolSpec, account: AccountSpec | None = None,
                  costs: CostConfig | None = None, risk: RiskConfig | None = None, *,
-                 stop_atr: np.ndarray | None = None) -> None:
+                 stop_atr: np.ndarray | None = None,
+                 management: TradeManagement | None = None,
+                 stop_levels: tuple[np.ndarray, np.ndarray] | None = None) -> None:
         """``stop_atr`` (optional): the ATR used for the emergency stop and sizing, one
         value per bar, known at the close of that bar (for example the ATR of the last
         complete D1 bar for a daily rule). Default: ATR(``risk.atr_period``) of these bars.
+
+        ``management``: see ``TradeManagement`` (None: the M2 emergency stop only).
+        ``stop_levels``: (latest confirmed swing low, latest confirmed swing high) per
+        bar, known at the close of that bar; needed for ``sl_mode="swing"``.
         """
         self.data = data
         self.spec = spec
@@ -182,6 +279,16 @@ class Simulator:
             self.atr = np.asarray(stop_atr, dtype=float)
             if self.atr.shape != (len(data),):
                 raise _fail(f"stop_atr has {self.atr.shape} values for {len(data)} bars")
+        self.mgmt = management
+        self.stop_levels: tuple[np.ndarray, np.ndarray] | None = None
+        if stop_levels is not None:
+            lows, highs = (np.asarray(x, dtype=float) for x in stop_levels)
+            if lows.shape != (len(data),) or highs.shape != (len(data),):
+                raise _fail("stop_levels need one swing low and one swing high per bar")
+            self.stop_levels = (lows, highs)
+        if management is not None and management.sl_mode == "swing" and \
+                self.stop_levels is None:
+            raise _fail("sl_mode 'swing' needs stop_levels")
         self._started = False
 
     # ----- setup -----------------------------------------------------------------
@@ -200,6 +307,7 @@ class Simulator:
         self.rejections: list[Rejection] = []
         self.history: list[StepRecord] = []
         self._totals = _Totals()
+        self._blocked_side = FLAT
         self._started = True
         rec = self._mark(self.t, ())
         self.history.append(rec)
@@ -244,7 +352,23 @@ class Simulator:
         return fill
 
     # ----- position life ---------------------------------------------------------
-    def _open(self, i: int, side: int, equity: float, free_margin: float, atr_t: float) -> str:
+    def _managed_distance(self, t: int, side: int, est_price: float, atr_t: float
+                          ) -> float | None:
+        """1R for a managed entry decided at the close of ``t`` (None: no valid stop)."""
+        m = self.mgmt
+        assert m is not None
+        if m.sl_mode == "atr":
+            return m.sl_atr * atr_t
+        assert self.stop_levels is not None
+        level = self.stop_levels[0][t] if side == LONG else self.stop_levels[1][t]
+        if not math.isfinite(level):
+            return None
+        stop = level - side * m.swing_buffer_atr * atr_t
+        dist = side * (est_price - stop)
+        return min(max(dist, m.sl_min_atr * atr_t), m.sl_max_atr * atr_t)
+
+    def _open(self, i: int, side: int, equity: float, free_margin: float, atr_t: float, *,
+              t: int | None = None) -> str:
         """Open at the open of bar ``i``. Returns "ok" or a rejection reason."""
         if not (math.isfinite(atr_t) and atr_t > 0):
             return "no_atr"
@@ -253,14 +377,26 @@ class Simulator:
             est_price = ref + self._spread_price(i) + self._slip()
         else:
             est_price = ref - self._slip()
-        dist = self.risk.stop_atr_mult * atr_t
+        if self.mgmt is None:
+            dist = self.risk.stop_atr_mult * atr_t
+        else:
+            got = self._managed_distance(i - 1 if t is None else t, side, est_price, atr_t)
+            if got is None:
+                return "no_swing_level"
+            dist = got
         size = size_position(equity, free_margin, est_price, dist, spec=self.spec,
                              account=self.account, risk=self.risk)
         if not size.ok:
             return size.reason
         fill = self._fill(i, side, size.lots, ref, "entry")
-        self.position = Position(side, size.lots, fill.price,
-                                 stop_price(side, fill.price, atr_t, self.risk), fill)
+        if self.mgmt is None:
+            self.position = Position(side, size.lots, fill.price,
+                                     stop_price(side, fill.price, atr_t, self.risk), fill)
+            return "ok"
+        stop = fill.price - side * dist
+        tp = math.nan if self.mgmt.tp_r is None else fill.price + side * self.mgmt.tp_r * dist
+        self.position = Position(side, size.lots, fill.price, stop, fill,
+                                 initial_stop=stop, r_dist=dist, tp=tp)
         return "ok"
 
     def _close(self, i: int, ref_bid: float, reason: str) -> None:
@@ -283,8 +419,15 @@ class Simulator:
             slippage_cost=entry.slippage_cost + exit_fill.slippage_cost,
             commission=commission, swap=pos.swap,
             net_pnl=price_pnl - commission + pos.swap, exit_reason=reason,
+            initial_stop=pos.initial_stop, take_profit=pos.tp,
+            r_multiple=(price_pnl / (pos.r_dist * cs * pos.lots)
+                        if math.isfinite(pos.r_dist) and pos.r_dist > 0 else math.nan),
+            stop_moves=pos.stop_moves,
         ))
         self.position = None
+        if self.mgmt is not None and reason in MANAGED_EXITS and \
+                not self.mgmt.reenter_same_side:
+            self._blocked_side = pos.side
 
     def _swap(self, t: int, n: int) -> list[str]:
         """Swap for the open position at server midnights in [close of t, open of n]."""
@@ -338,6 +481,46 @@ class Simulator:
             return stop - spread  # bid reference of an ask fill at the stop
         return None
 
+    def _tp_hit(self, n: int, at_open: bool) -> tuple[float, str] | None:
+        """Bid reference price and reason of a take-profit fill on bar ``n``, or None.
+        Filled at the take-profit price, also after a gap (never a better price)."""
+        pos = self.position
+        if pos is None or not math.isfinite(pos.tp):
+            return None
+        spread = self._spread_price(n)
+        if pos.side == LONG:  # a long sells at the bid
+            o, extreme, ref = float(self.data.open[n]), float(self.data.high[n]), pos.tp
+            gap, inside = o >= pos.tp, extreme >= pos.tp
+        else:  # a short buys at the ask
+            o, extreme, ref = (float(self.data.open[n]) + spread,
+                               float(self.data.low[n]) + spread, pos.tp - spread)
+            gap, inside = o <= pos.tp, extreme <= pos.tp
+        if gap:
+            return ref, "tp_gap"
+        if inside and not at_open:
+            return ref, "tp"
+        return None
+
+    def _update_ladder(self, n: int) -> list[str]:
+        """After bar ``n``: record the best excursion and move the stop for bar n+1."""
+        pos, m = self.position, self.mgmt
+        if pos is None or m is None or not pos.r_dist > 0:
+            return []
+        if pos.side == LONG:
+            best_price = float(self.data.high[n])  # a long exits at the bid
+        else:
+            best_price = float(self.data.low[n]) + self._spread_price(n)  # short at the ask
+        pos.best_r = max(pos.best_r, pos.side * (best_price - pos.entry_price) / pos.r_dist)
+        lvl = m.ladder_stop_r(pos.best_r)
+        if lvl is None:
+            return []
+        new_stop = pos.entry_price + pos.side * lvl * pos.r_dist
+        if pos.side * (new_stop - pos.stop) > 1e-12:
+            pos.stop = new_stop
+            pos.stop_moves += 1
+            return [f"stop_to_{lvl:+g}R"]
+        return []
+
     # ----- marking ---------------------------------------------------------------
     def _unrealized(self, i: int) -> float:
         pos = self.position
@@ -369,17 +552,24 @@ class Simulator:
             drawdown=0.0 if self.peak <= 0 else (self.peak - equity) / self.peak,
             margin=margin, free_margin=equity - margin,
             turnover=self._totals.turnover, events=events,
+            take_profit=pos.tp if pos else math.nan,
         )
 
     # ----- the step --------------------------------------------------------------
-    def step(self, target: int) -> StepRecord:
-        """Apply ``target`` (decided at the close of bar t) on bar t+1. See module doc."""
+    def step(self, target: int, *, final: bool = False) -> StepRecord:
+        """Apply ``target`` (decided at the close of bar t) on bar t+1. See module doc.
+
+        ``final``: the last decision of a run; with trade management it closes the
+        position even when ``exit_on_signal`` is False.
+        """
         if not self._started:
             raise _fail("call reset() first")
         if target not in ACTIONS:
             raise _fail(f"target must be one of {ACTIONS}, got {target!r}")
         if self.done:
             raise _fail("episode is done")
+        if self.mgmt is not None:
+            return self._step_managed(target, final)
         t, n = self.t, self.t + 1
         decided = self.history[-1]  # state at the close of t
         old_side = decided.position
@@ -400,6 +590,9 @@ class Simulator:
             self._close(n, stop_ref, "stop")
             events.append("stop")
 
+        return self._finish(n, events)
+
+    def _finish(self, n: int, events: list[str]) -> StepRecord:
         self.t = n
         rec = self._mark(n, tuple(events))
         if rec.equity <= 0:
@@ -407,6 +600,61 @@ class Simulator:
             rec = self._mark(n, (*events, "halt"))
         self.history.append(rec)
         return rec
+
+    def _effective_target(self, target: int, final: bool) -> int:
+        """Managed mode: the target after the exit and re-entry rules."""
+        m = self.mgmt
+        assert m is not None
+        pos = self.position
+        if pos is not None and not m.exit_on_signal and not final:
+            return pos.side
+        if self._blocked_side != FLAT:
+            if target == self._blocked_side:
+                return FLAT
+            self._blocked_side = FLAT
+        return target
+
+    def _step_managed(self, target: int, final: bool) -> StepRecord:
+        """The step with trade management (worst case inside the bar, module doc)."""
+        m = self.mgmt
+        assert m is not None
+        t, n = self.t, self.t + 1
+        decided = self.history[-1]
+        events: list[str] = []
+        events += self._swap(t, n)
+
+        gap_ref = self._stop_hit(n, at_open=True)
+        if gap_ref is not None:
+            self._close(n, gap_ref, "stop_gap")
+            events.append("stop_gap")
+        tp_gap = self._tp_hit(n, at_open=True)
+        if tp_gap is not None:
+            self._close(n, tp_gap[0], tp_gap[1])
+            events.append(tp_gap[1])
+
+        pos = self.position
+        if pos is not None and m.max_hold_bars is not None and \
+                n - pos.entry_fill.index >= m.max_hold_bars:
+            if self.data.gap_after[t] == GAP_CONTIGUOUS and self.data.tradeable[n]:
+                self._close(n, float(self.data.open[n]), "time")
+                events.append("time")
+
+        eff = self._effective_target(target, final)
+        cur = self.position.side if self.position is not None else FLAT
+        if eff != cur:
+            events += self._apply_target(t, n, eff, decided)
+
+        stop_ref = self._stop_hit(n, at_open=False)  # the stop first: worst case
+        if stop_ref is not None:
+            self._close(n, stop_ref, "stop")
+            events.append("stop")
+        else:
+            tp = self._tp_hit(n, at_open=False)
+            if tp is not None:
+                self._close(n, tp[0], tp[1])
+                events.append(tp[1])
+        events += self._update_ladder(n)
+        return self._finish(n, events)
 
     def _apply_target(self, t: int, n: int, target: int, decided: StepRecord) -> list[str]:
         """Move to ``target`` at the open of bar n, or log why not."""
@@ -423,7 +671,8 @@ class Simulator:
             return events
         # Sizing uses the state known at the close of t. After a close, all equity is free.
         free_now = decided.free_margin if decided.position == FLAT else decided.equity
-        result = self._open(n, target, decided.equity, free_now, float(self.atr[t]))
+        result = self._open(n, target, decided.equity, free_now, float(self.atr[t]),
+                            t=t)
         if result == "ok":
             events.append("entry")
         else:

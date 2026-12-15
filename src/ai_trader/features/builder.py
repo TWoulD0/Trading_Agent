@@ -19,6 +19,7 @@ from ai_trader.environments.market_data import CostConfig, cost_spread_points
 from ai_trader.features.context import context_inputs
 from ai_trader.features.market import market_inputs
 from ai_trader.features.smc import DEFAULT_SWING_K, smc_inputs_h1, smc_inputs_h4
+from ai_trader.features.structure import STRUCTURE_INPUTS, structure_inputs
 from ai_trader.features.time_features import time_inputs
 
 logger = logging.getLogger(__name__)
@@ -49,6 +50,9 @@ V1_GROUPS: dict[str, tuple[str, ...]] = {
     ),
 }
 V1_INPUTS: tuple[str, ...] = tuple(c for cols in V1_GROUPS.values() for c in cols)
+# M5e market-structure group (D-134). In the library, not in V1_INPUTS, so the inputs of
+# earlier agents and their list hashes do not change.
+STRUCTURE_GROUP: dict[str, tuple[str, ...]] = {"structure": STRUCTURE_INPUTS}
 
 
 class InputError(ValueError):
@@ -96,6 +100,7 @@ def build_inputs(bars: pd.DataFrame, point: float, costs: CostConfig | None = No
         time_inputs(bars),
         smc_inputs_h1(bars, swing_k),
         smc_inputs_h4(bars, swing_k),
+        structure_inputs(bars, swing_k),
     ]
     frame = pd.concat(parts, axis=1)
     if frame.columns.has_duplicates:
