@@ -259,7 +259,8 @@ class Simulator:
                  costs: CostConfig | None = None, risk: RiskConfig | None = None, *,
                  stop_atr: np.ndarray | None = None,
                  management: TradeManagement | None = None,
-                 stop_levels: tuple[np.ndarray, np.ndarray] | None = None) -> None:
+                 stop_levels: tuple[np.ndarray, np.ndarray] | None = None,
+                 swap_ref_price: float | None = None) -> None:
         """``stop_atr`` (optional): the ATR used for the emergency stop and sizing, one
         value per bar, known at the close of that bar (for example the ATR of the last
         complete D1 bar for a daily rule). Default: ATR(``risk.atr_period``) of these bars.
@@ -267,7 +268,14 @@ class Simulator:
         ``management``: see ``TradeManagement`` (None: the M2 emergency stop only).
         ``stop_levels``: (latest confirmed swing low, latest confirmed swing high) per
         bar, known at the close of that bar; needed for ``sl_mode="swing"``.
+        ``swap_ref_price`` (optional, D-151): the price at the time the swap specs were
+        read. Then swap is a constant share of the price: points x close[t] / reference.
+        Default: the same points in every year (the M2 rule).
         """
+        if swap_ref_price is not None and not (
+                math.isfinite(swap_ref_price) and swap_ref_price > 0):
+            raise _fail("swap_ref_price must be a positive number")
+        self.swap_ref_price = swap_ref_price
         self.data = data
         self.spec = spec
         self.account = account or AccountSpec()
@@ -441,6 +449,8 @@ class Simulator:
             first_mid += _ONE_DAY
         events: list[str] = []
         points = self.spec.swap_long_points if pos.side == LONG else self.spec.swap_short_points
+        if self.swap_ref_price is not None:
+            points *= float(self.data.close[t]) / self.swap_ref_price
         mid = first_mid
         while mid <= open_raw:
             ending_day = pd.Timestamp(mid - _ONE_DAY).weekday()  # 0 = Monday

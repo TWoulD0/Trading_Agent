@@ -2,6 +2,18 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-16 — M5g: overnight fee fixed, slow rules tested again (local thread, Windows PC)
+
+Owner OK (2026-12-16 00:09 UTC): "go ahead", in answer to the request to fix the overnight fee and run the 48 slow-rule tests (D-150). The owner also wants to **keep the PC clock as it is** (2 hours fast). So: never use the PC clock as true UTC for the live tick offset check; compare with an internet time header and pass `--tick-offset`.
+
+### Decisions
+- **D-151 Swap as a constant share of the price, and the pre-registered re-test (written and committed before any result).**
+  - Model: swap per night = today's points × close of the last bar before midnight ÷ reference price. The reference is the last close of the snapshot (the specs were read within days of it); it only scales a cost. Same for long and short. It is **optional** (`swap_ref_price`), so all old results and saved models can still be reproduced exactly.
+  - Still not exact: today's **percentage** (gold 7.3% a year, US indices 6.9%, silver 10.8% for longs) is used for all years. Interest rates were lower in 2015–2021, so old years are still a little too expensive for longs. Kept on purpose: it is what the demo account would pay today, and choosing lower rates would be a guess in our favor.
+  - Test: the 12 rules of D-111, unchanged, on GOLD, SILVER, US500Cash and US100Cash, same snapshots and splits = **48 trials** (kind `benchmark_slow_pct`, the code refuses more). Command: `eval slow --swap-pct --symbol <SYMBOL>`; reports in `reports/slow-pct/`.
+  - Screen: all D-111 checks, plus two stricter ones because of the many trials: Sharpe ≥ the G2 floor for the logged count (**1.0** at 501–600 trials) and Deflated Sharpe Ratio ≥ 0.95 over all trials. The D-111 pass mark of 0.7 alone would be too easy now.
+  - Sealed tests stay closed. If a rule passes, the next step is an owner decision, not a sealed test.
+
 ## 2026-12-16 — M5f: the same tests on other markets (local thread, Windows PC)
 
 The coordinator offered three options and recommended "same tests on other markets". The owner answered (2026-12-15 23:37 UTC): "we need to find the edge, i don't care how but we need to find out". The owner did not name an option; the coordinator chose this one. Order of work: EUR/USD first (data already on disk), then silver, US indices and oil (these need new read-only MT5 downloads, D-101).
