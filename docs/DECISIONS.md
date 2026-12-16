@@ -2,6 +2,20 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-16 — M5f: the same tests on other markets (local thread, Windows PC)
+
+The coordinator offered three options and recommended "same tests on other markets". The owner answered (2026-12-15 23:37 UTC): "we need to find the edge, i don't care how but we need to find out". The owner did not name an option; the coordinator chose this one. Order of work: EUR/USD first (data already on disk), then silver, US indices and oil (these need new read-only MT5 downloads, D-101).
+
+### Decisions
+- **D-141 Pre-registered plan for other markets (written and committed before any M5f result).** No new rules: only the existing, fixed tools, unchanged, on each market's own H1 snapshot:
+  1. `patterns run`: library hash `cd691534f790a70b`, TRAIN scan first (no trials), at most 10 candidates to VALIDATION.
+  2. `eval managed`: plan hash `a24c9d9773919e4b`, 24 trials.
+  3. `eval slow`: the 12 rules of D-111, 12 trials, the D-111 screen. It was written for gold; the rules are used without any change.
+  4. `eval benchmarks` (11 trials) where it has not run yet (EUR/USD has it, D-108).
+  Splits, folds, costs (each symbol's own measured uplift), risk and screens are those of `RESEARCH_PROTOCOL.md`, D-111, D-124..D-126 and D-137. No PPO training. **The sealed test of every market stays closed.**
+- **D-142 Trials.** At most 57 per market (11 + 12 + 24 + 10). The managed trials are kind `m5e_managed`, so they use the M5e budget of 100 that the owner approved (D-132): 24 are used, so it fits three more markets. The benchmark, slow and pattern trials go over the old 300 budget. The owner did not approve a number for these; the basis is the owner's message above. Nothing is made easier by the new markets: all trials go to the same `reports/trials.jsonl`, the Deflated Sharpe Ratio counts **all** trials of **all** markets, and the G2 Sharpe floor rises with the total (§8: 0.8 to 400 trials, 0.9 to 500, 1.0 to 600). The pattern finder still refuses VALIDATION above 300 trials; that check is not changed here.
+- **D-143 How to read several markets together.** Testing more markets gives luck more chances. One market that passes is a candidate, not an edge: it still needs its walk-forward checks and then the owner's decision on its sealed test.
+
 ## 2026-12-15 — M5e: real-data result (local thread)
 
 Read-only run on the stored gold snapshot `20261213T001947Z` (data id `b1e403b4ca8a3ac8`, 67,639 H1 bars). No MT5 connection, no PyTorch training, sealed test not used.
