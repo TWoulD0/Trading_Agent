@@ -38,9 +38,24 @@ The coordinator offered three options and recommended "same tests on other marke
 
 - **D-146 Costs.** Spread uplift from ticks 2026-12-07..12, rounded up: SILVER 1.17 (measured 1.163), US500 1.01 (1.000), US100 1.01 (1.002), OIL 1.08 (1.071). Slippage stays at 5 points for silver and oil. For the indices 5 points is almost nothing next to the spread (80 and 290 points), so it is raised to 20 (US500) and 60 (US100), and the G6 extra slippage grows in the same ratio. This only makes costs higher. GOLD and EURUSD are unchanged.
 - **D-147 Which tests on which market (chosen from costs only).** Correction to D-142: the M5e budget has 52 trials left after EUR/USD, so `eval managed` fits **two** more markets, not three. They are the index and the non-index market with the lowest cost share with slippage: **US100Cash** (16%) and **OILCash** (45%). US500 is left out of `eval managed` because it moves almost like US100. All four markets get `eval benchmarks`, `patterns run` and `eval slow`. Planned new trials: 44 + 48 + 48 = 140, total about 498.
+- **D-148 Result on silver, US500, US100 and oil: NO EDGE FOUND (PC run, 2026-12-16 UTC by the fast PC clock).** 12 runs + 2 managed runs, all finished without errors. Trials 358 → **498** in total; M5e budget **96 of 100**. Sealed tests not used.
+
+| Market | Patterns passing the TRAIN scan (of 558) | Best active benchmark, VALIDATION Sharpe / walk-forward | Slow rules with promise | Managed rules passing (of 24) |
+|---|---|---|---|---|
+| SILVER | 0 (1 positive after costs) | breakout 0.14 / −0.55 | none | not run (D-147) |
+| US500Cash | 0 (13 positive) | trend 0.17 / −0.04 | none | not run (D-147) |
+| US100Cash | 0 (18 positive) | breakout 0.04 / −0.32 | none | 0 |
+| OILCash | 0 (2 positive) | trend −0.51 / −0.67 | none | 0 |
+
+  - Best setup of all: US100 `reversal|ladder`: +1,552 USD on 10,000, Sharpe 1.49, 330 trades, G6 stress +929 USD. It fails: DSR 0.011 (needs 0.95), walk-forward Sharpe 0.11 with 45% profitable folds (needs 60%), and on TRAIN it **lost** 2,999 USD (Sharpe −1.42). One good period after about 500 tries is what luck looks like.
+  - US100 managed: 10 of 24 positive on VALIDATION, 9 of 24 in walk-forward, **0 of 24 on TRAIN**. Oil managed: 0 of 24 positive anywhere.
+  - Buy-and-hold of the indices had VALIDATION Sharpe 0.81–0.87, because the US market rose 58% (US500) and 83% (US100) in that period. It is a control, not an edge; its walk-forward Sharpe is −0.10 to 0.27.
+- **D-149 Problem found: the overnight fee is too high for old years.** The simulator charges today's swap in fixed points for all years (A-007, R-050). Prices were much lower then, so the same points are a much bigger share: US100 long swap is 6.9% a year of today's price but 39.9% at the start of TRAIN (US500 6.9% / 22.7%, silver 10.8% / 31.4%, gold 7.3% / 24.9%; EUR/USD is fine). So TRAIN and early walk-forward results of trades held overnight are too pessimistic for longs (and too generous for shorts), also in the earlier gold work.
+  - Checked after the runs, on **TRAIN only, no trials**: the pattern scan again with swap as a constant % of price, and with no swap at all. **Still 0 of 558 pass on all six markets**, so the pattern result stands. The slow rules (days to weeks) and the managed rules (up to 5 days) were **not** re-checked; their results are less certain, the slow rules most of all.
+- **D-150 Recommendation (the owner decides).** Fix the swap model (constant % of price) and run only the slow rules again on gold, silver, US500 and US100: 4 × 12 = 48 new trials. It changes the frozen cost model and goes further over the old trial budget, so it needs an owner OK first. More variants of the hourly rules are not recommended.
 
 ### Risks / known limits
-- R-070 Silver, US indices and oil are not tested yet. MT5 was closed on the PC, and the symbols must be shown in Market Watch by the owner (our reader does not change terminal settings). Indices and oil probably also need new market hours and perhaps new swap and margin formulas in the simulator; unknown ones are refused (fail closed).
+- R-070 US500 and silver did not get the managed rules (budget, D-147). Crypto and single stocks are not tested.
 - R-071 OILCash has no bar spread before 2023-03, so most of its TRAIN costs use the median spread profile of later years (3 points). Real old spreads may have been higher. Its slippage of 5 points is more than the spread, so total costs are still high.
 - R-072 Swap and spread facts are those of December 2026, used for all years (like A-007). The zero swap of OILCash may hide roll costs inside the price.
 

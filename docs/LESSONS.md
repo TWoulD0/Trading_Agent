@@ -55,6 +55,17 @@ NO EDGE FOUND (D-144). All 24 managed setups lost on TRAIN and in walk-forward. 
 is 16% of an hourly move there, about twice the gold share. So a new market helps only if
 its costs are small compared with its moves: check that number first.
 
+## Silver, US500, US100 and oil (added 2026-12-16)
+
+NO EDGE FOUND (D-148). Lessons:
+
+- **The same rules fail the same way on every market.** 0 of 558 patterns passed on any of six
+  markets, even when the overnight fee is removed (checked on TRAIN).
+- **Silver is the most expensive market here:** its spread was about 66% of an hourly move on TRAIN.
+- **A strange control result can show a bug in the costs.** Buy-and-hold on US500 lost money
+  while the index rose 76%. Reason: today's overnight fee was charged on old, much lower
+  prices (D-149). Slow rules should be tested again after this is fixed.
+
 ## What this means for M5e
 
 - Trade management changes **how** a trade ends (cut losers, keep winners). It cannot
