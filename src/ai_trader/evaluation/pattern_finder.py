@@ -235,7 +235,8 @@ def _run(pp: Any, flags: dict[str, np.ndarray], cand: pat.Candidate, span: Span,
     pol = pat.PatternPolicy(cand, flags[cand.condition], span.start, span.end,
                             pp.inputs.valid)
     return run_policy(pol, md if md is not None else pp.md, pp.spec, span.start, span.end,
-                      valid=pp.inputs.valid, costs=costs or pp.costs)
+                      valid=pp.inputs.valid, costs=costs or pp.costs,
+                      swap_ref_price=pp.swap_ref_price)
 
 
 def bench_bars(bench: dict[str, Any], did: str) -> dict[str, float]:

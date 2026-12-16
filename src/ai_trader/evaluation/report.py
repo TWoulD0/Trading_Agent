@@ -107,6 +107,7 @@ class _Prep:
     regimes: pd.DataFrame
     did: str
     profile: pd.Series | None = None
+    swap_ref_price: float | None = None  # D-151; None: swap in fixed points
 
 
 def _prepare(bars: pd.DataFrame, spec: SymbolSpec, costs: CostConfig,
