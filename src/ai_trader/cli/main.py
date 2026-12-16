@@ -10,6 +10,7 @@ from ai_trader.cli.dashboard_cmd import add_dashboard_parser, run_dashboard
 from ai_trader.cli.data_cmd import add_data_parser, run_data
 from ai_trader.cli.doctor import run_doctor
 from ai_trader.cli.eval_cmd import add_eval_parser, run_eval
+from ai_trader.cli.intraday_cmd import add_intraday_parser, run_intraday
 from ai_trader.cli.m5_cmd import add_m5_parser, run_m5
 from ai_trader.cli.patterns_cmd import add_patterns_parser, run_patterns_cmd
 from ai_trader.cli.search_cmd import add_search_parser, run_search_cmd
@@ -47,6 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
     add_m5_parser(sub)
     add_search_parser(sub)
     add_patterns_parser(sub)
+    add_intraday_parser(sub)
     add_dashboard_parser(sub)
     return parser
 
@@ -71,6 +73,7 @@ def main(argv: list[str] | None = None) -> int:
              "eval-agent": (run_eval_agent, "command"), "m5": (run_m5, "m5_command"),
              "search": (run_search_cmd, "search_command"),
              "patterns": (run_patterns_cmd, "patterns_command"),
+             "intraday": (run_intraday, "intraday_command"),
              "dashboard": (run_dashboard, "command")}
     if args.command in tools:
         handler, sub_attr = tools[args.command]

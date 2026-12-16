@@ -104,19 +104,19 @@ class PatternData:
     week_start: np.ndarray  # bool: first bar after a break of more than 24 hours
 
 
-def pattern_data(bars: pd.DataFrame) -> PatternData:
+def pattern_data(bars: pd.DataFrame, bar_length: pd.Timedelta = ctxf.H1) -> PatternData:
     bars = bars.reset_index(drop=True)
     o, h, lo, c = (bars[k].to_numpy(float) for k in ("open", "high", "low", "close"))
     open_utc = pd.DatetimeIndex(bars["time_utc"])
-    close_utc = open_utc + ctxf.H1
+    close_utc = open_utc + bar_length
     hour = close_utc.hour.to_numpy()
     session = {n: (hour >= a) & (hour < b) for n, (a, b) in SESSIONS_UTC.items()}
     hb4 = ctxf.higher_bars(bars, "H4")
-    idx4 = ctxf.last_complete_bin(bars, hb4, "H4")
+    idx4 = ctxf.last_complete_bin(bars, hb4, "H4", bar_length)
     ev4 = smc_events(hb4["high"].to_numpy(float), hb4["low"].to_numpy(float),
                      hb4["close"].to_numpy(float), SWING_K)
     hbd = ctxf.higher_bars(bars, "D1")
-    idxd = ctxf.last_complete_bin(bars, hbd, "D1")
+    idxd = ctxf.last_complete_bin(bars, hbd, "D1", bar_length)
     gap = np.zeros(len(bars), dtype=bool)
     # Compare as timedeltas: the time unit can be ns, us, ... (pandas 3 on the PC uses us).
     gap[1:] = np.diff(open_utc.to_numpy()) > WEEK_GAP.to_timedelta64()

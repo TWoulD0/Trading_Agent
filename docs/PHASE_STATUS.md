@@ -1,5 +1,19 @@
 # Phase status
 
+**M5h gold on small charts (1, 5, 15, 30 minutes): done. Result: NO EDGE FOUND (D-158).** 642 trials in total. Next step needs an owner decision (D-159).
+
+## M5h: gold on small charts (2026-12-16)
+
+Owner request 2026-12-16. Plan committed before any result (D-154..D-157). The sealed data was not downloaded and not used.
+
+| Item | Status | Evidence |
+|---|---|---|
+| M30, M15, M5, M1 bars from 2015-06-28 to 2024-08-26 | Done: 4.2 million bars, 100% match with H1 | `python -m ai_trader intraday extract --symbol GOLD`; `reports/m5h/GOLD/extract.json` (local only) |
+| Sealed bars refused, no future data, own budget of 116 | Done | `tests/regression/test_intraday_report.py` |
+| 24 managed setups per chart on VALIDATION | Done: **0 of 96 made money** | `python -m ai_trader intraday run --symbol GOLD`; `reports/m5h/GOLD/` (local only) |
+| 558 patterns per chart on TRAIN | Done: **0 of 2,232 passed** | same report |
+| One final test on the newest year | Not run: nothing passed (D-157) | — |
+
 **M5g overnight fee fixed, slow rules tested again: done. Result: NO EDGE FOUND (D-152).** 546 trials in total. Next step needs an owner decision (D-153).
 
 ## M5g: slow rules with the corrected overnight fee (2026-12-16)

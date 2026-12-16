@@ -2,6 +2,37 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-16 — M5h: gold on small charts, M1 / M5 / M15 / M30 (local thread, Windows PC)
+
+Owner request (2026-12-16 00:45 UTC): "you say that gold pass the 0.7 how about test small time charts 1 min and 5 min and 15 min and 30 min and see if better and pass, if he pass give him new data that he never saw just one year or half of year is good".
+
+Correction first: gold did **not** pass. The 0.79 (D-152) was over the old 0.7 mark, but with 5 trades, 33% profitable folds, worse than buy-and-hold in walk-forward, and the mark for that number of trials was 1.0.
+
+### Decisions
+**D-154 to D-157 were written and committed before any result on small charts.**
+- **D-154 Data.** XM bars M30, M15, M5, M1 for GOLD, read-only, from the first day of the proven H1 data to the last VALIDATION day (2024-08-26). M1 comes in 60-day pieces (one request gives at most 1,000,000 bars). UTC times use the server clock rule proven on H1 (D-021), checked: the small bars added up to hours must equal the H1 bars in ≥ 99% of hours. **Bars of the sealed period are not downloaded.** The code refuses bars after VALIDATION. Already seen of the later period: only the median bar size and the median spread per year for M1 (2024–2026), from the history check. No prices, no rule results.
+- **D-155 Rules and number of trials.** Nothing new is tuned: the same 24 managed setups (plan hash `a24c9d9773919e4b`) and the same 558 patterns as on H1. Stops, holds and levels are counted in bars of the small chart; the big trend stays H4. Per chart: 24 managed trials, and at most the best **5** patterns that pass the TRAIN scan. At most 4 × 29 = **116 trials** (kinds `m5h_managed`, `m5h_pattern`; the code refuses more). The owner asked for the test but gave no number; 116 is my choice and it goes further over the old 300 budget. Same days for TRAIN, VALIDATION and the 12 folds as H1. Same costs as H1 (bar spread × 1.12 with the hourly floor, 5 points slippage per fill) and the overnight fee as a share of the price (D-151).
+- **D-156 Screen.** All needed on VALIDATION: Sharpe ≥ the floor for the total trial count (1.0 up to 600 trials, 1.1 up to 700), Sharpe ≥ the best active H1 benchmark (0.51), net > 0, net > 0 with the G6 cost stress, ≥ 100 trades, DSR ≥ 0.95 over **all** trials. Then the walk-forward: Sharpe > 0 and > buy-and-hold, ≥ 60% profitable folds. The DSR also needs the spread of the trials' Sharpes; it is taken from the 546 trials **before** M5h. Reason: costs alone can give small charts Sharpes like −20, and this would push every DSR to 0. The stricter number with all trials is reported too. A setup that loses money on VALIDATION has failed, so its stress, TRAIN and fold runs are skipped.
+- **D-157 The one final test.** Only if something passes **everything** in D-156. Then the one with the highest DSR (only one) is run **once** on the newest year, 2025-12-11 to 2026-12-11, with unchanged rules. It passes only if: net > 0, net > 0 with the G6 stress, Sharpe ≥ the same floor, max drawdown ≤ 10%, ≥ 100 trades. The owner's message above is the approval for this one case. If nothing passes, the sealed data stays closed. M8 still needs its own written approval.
+
+- **D-158 Result: NO EDGE FOUND on all four charts.** 96 trials (546 → **642**, floor 1.1). **0 of 96** setups made money on VALIDATION and **0 of 2,232** patterns (558 per chart) passed the TRAIN scan, so no pattern went to VALIDATION and 20 of the 116 trials stay unused. Every DSR is 0.000. The final test (D-157) was not run; the sealed data was not downloaded. Data check: hours from the small bars equal H1 in 100% of 54,087 hours, on every chart.
+
+| Chart | Cost of one trade, share of a normal bar move (ATR 14) | Best setup | Best Sharpe | Best net result (start 10,000 USD) | Worst net result |
+|---|---:|---|---:|---:|---:|
+| M30 | 14% | trend_pullback / plain | −0.15 | −238 USD | −2,967 USD |
+| M15 | 20% | trend_pullback / plain | −0.58 | −900 USD | −4,799 USD |
+| M5 | 38% | trend_pullback / plain | −2.89 | −3,581 USD | −8,165 USD |
+| M1 | 96% | sr_bounce / ladder_tp3 (by Sharpe) | −4.34 | −8,167 USD (another setup) | −8,385 USD |
+
+  - The smaller the chart, the worse the result. Without costs the average setup is about zero (net + costs: +385, +572, −105, −133 USD for M30, M15, M5, M1), so the rules have no real signal there and the costs decide.
+  - On M1 the losses stop near −84% only because the account is then too small for the smallest lot at 0.25% risk.
+- **D-159 Recommendation (the owner decides): stop testing small charts with price-only rules.** 642 trials now; the next test needs new information, not another chart of the same price. The proposal stays a news-times test (D-153) with its own plan and budget.
+
+### Risks / known limits
+- R-076 On small charts the bar's high and low order is still unknown; the simulator takes the worse case (D-134). Fast minutes can have more slippage than 5 points, so real results would be worse, not better.
+- R-078 The 96 small-chart trials have very negative Sharpes. Later work that takes the Sharpe spread from **all** trials gets a DSR near 0 for everything. Use the same rule as D-156 (spread from the trials without `m5h_*`, count from all) and fix it before the results.
+- R-077 Minutes without a price are missing in the XM data. The simulator treats this as a hole and does not enter there. This skips a few trades, mostly in quiet hours.
+
 ## 2026-12-16 — M5g: overnight fee fixed, slow rules tested again (local thread, Windows PC)
 
 Owner OK (2026-12-16 00:09 UTC): "go ahead", in answer to the request to fix the overnight fee and run the 48 slow-rule tests (D-150). The owner also wants to **keep the PC clock as it is** (2 hours fast). So: never use the PC clock as true UTC for the live tick offset check; compare with an internet time header and pass `--tick-offset`.
