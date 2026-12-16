@@ -1,5 +1,18 @@
 # Phase status
 
+**M5g overnight fee fixed, slow rules tested again: done. Result: NO EDGE FOUND (D-152).** 546 trials in total. Next step needs an owner decision (D-153).
+
+## M5g: slow rules with the corrected overnight fee (2026-12-16)
+
+Owner OK 2026-12-16 ("go ahead"). Plan committed before any result (D-151). Sealed tests never opened.
+
+| Item | Status | Evidence |
+|---|---|---|
+| Swap as a constant share of the price (optional, old results stay reproducible) | Done | `swap_ref_price` in `environments/simulator.py`; `tests/unit/test_simulator.py::test_swap_as_a_share_of_the_price` |
+| Own budget of 48 trials, checked before anything runs | Done | `tests/regression/test_slow_report.py::test_swap_pct_budget_is_checked_before_anything_runs` |
+| Stricter screen (Sharpe floor by trial count, DSR ≥ 0.95) | Done | `test_tighten_uses_the_trial_count_and_can_only_fail` |
+| Runs on GOLD, SILVER, US500Cash, US100Cash | Done: **0 of 16 family winners pass** | `python -m ai_trader eval slow --swap-pct --symbol <SYMBOL>`; `reports/slow-pct/` (local only); D-152 |
+
 **M5f other markets: done. Result: NO EDGE FOUND on EUR/USD, silver, US500, US100 and oil (D-144, D-148).** 498 trials in total; M5e budget 96 of 100. A cost-model problem was found (overnight fee too high in old years, D-149); fixing it and re-running the slow rules needs an owner decision (D-150).
 
 ## M5f: the same tests on other markets (2026-12-16)

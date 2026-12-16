@@ -14,6 +14,12 @@ active family (by validation Sharpe) shows promise only if all are true:
 - at least 60% of the walk-forward folds are profitable (G7),
 - the G6 cost stress (spread x1.5, +10 points slippage) on validation is profitable.
 
+``swap_pct=True`` (D-151, owner OK 2026-12-16): the overnight swap is a constant share of
+the price instead of today's points in every year. These are new trials (kind
+``benchmark_slow_pct``, own budget of 48) and the screen is stricter: the Sharpe floor
+follows the number of logged trials (``gates.required_sharpe``) and the Deflated Sharpe
+Ratio must be >= 0.95.
+
 Trades are counted too: gate G5 needs >= 100 trades on the sealed test.
 """
 
@@ -40,8 +46,14 @@ from ai_trader.benchmarks.slow import (
 )
 from ai_trader.environments.market_data import CostConfig, default_costs, prepare_market_data
 from ai_trader.environments.specs import SymbolSpec
-from ai_trader.evaluation import chart
-from ai_trader.evaluation.metrics import daily_returns, equity_series, run_metrics, sharpe
+from ai_trader.evaluation import chart, gates
+from ai_trader.evaluation.metrics import (
+    daily_returns,
+    deflated_sharpe,
+    equity_series,
+    run_metrics,
+    sharpe,
+)
 from ai_trader.evaluation.report import (
     ReportConfig,
     ReportError,
@@ -51,13 +63,16 @@ from ai_trader.evaluation.report import (
 from ai_trader.evaluation.runner import run_policy
 from ai_trader.evaluation.splits import Span
 from ai_trader.evaluation.stress import G6_CASE, stressed_costs
-from ai_trader.evaluation.trials import TrialLog
+from ai_trader.evaluation.trials import TrialLog, daily_sharpe_variance, trial_id
 from ai_trader.risk.sizing import atr as h1_atr
 
 logger = logging.getLogger(__name__)
 
 SLOW_REPORT_VERSION = 1
 TRIAL_KIND = "benchmark_slow"
+PCT_TRIAL_KIND = "benchmark_slow_pct"
+PCT_BUDGET = 48
+DSR_MIN = 0.95
 PROMISE_MIN_VAL_SHARPE = 0.7
 PROMISE_MIN_PROFITABLE_FOLDS = 0.60
 G5_MIN_TRADES = 100
@@ -74,25 +89,28 @@ def _check_span(pp: Any, span: Span) -> None:
 
 
 def _run(pp: Any, frames: dict[str, HigherFrame], v: Variant, span: Span, *,
-         md: Any = None, costs: CostConfig | None = None) -> Any:
+         md: Any = None, costs: CostConfig | None = None,
+         swap_ref: float | None = None) -> Any:
     _check_span(pp, span)
     tf = v.p()["tf"]
     return run_policy(slow_policy(v, frames), md if md is not None else pp.md, pp.spec,
                       span.start, span.end, valid=pp.inputs.valid, account=SLOW_ACCOUNT,
-                      costs=costs or pp.costs, stop_atr=frames[tf].stop_atr())
+                      costs=costs or pp.costs, stop_atr=frames[tf].stop_atr(),
+                      swap_ref_price=swap_ref)
 
 
-def _run_variant(pp: Any, frames: dict[str, HigherFrame], v: Variant
-                 ) -> tuple[dict[str, Any], pd.Series]:
+def _run_variant(pp: Any, frames: dict[str, HigherFrame], v: Variant,
+                 swap_ref: float | None = None) -> tuple[dict[str, Any], pd.Series]:
     entry: dict[str, Any] = {"params": v.p()}
-    entry["train"] = _summary(run_metrics(_run(pp, frames, v, pp.splits.train)))
-    val = _run(pp, frames, v, pp.splits.validation)
+    entry["train"] = _summary(run_metrics(_run(pp, frames, v, pp.splits.train,
+                                                     swap_ref=swap_ref)))
+    val = _run(pp, frames, v, pp.splits.validation, swap_ref=swap_ref)
     vm = run_metrics(val, pp.regimes)
     entry["validation"] = _summary(vm)
     entry["validation_by_regime"] = vm["by_regime"]
     fold_out, fold_daily = [], []
     for f in pp.folds:
-        fr = _run(pp, frames, v, f.validation)
+        fr = _run(pp, frames, v, f.validation, swap_ref=swap_ref)
         fold_out.append({"fold": f.number, **_summary(run_metrics(fr))})
         fold_daily.append(daily_returns(fr))
     entry["folds"] = fold_out
@@ -104,10 +122,12 @@ def _run_variant(pp: Any, frames: dict[str, HigherFrame], v: Variant
     return entry, equity_series(val)
 
 
-def _g6(pp: Any, frames: dict[str, HigherFrame], v: Variant) -> dict[str, Any]:
+def _g6(pp: Any, frames: dict[str, HigherFrame], v: Variant,
+        swap_ref: float | None = None) -> dict[str, Any]:
     costs = stressed_costs(pp.costs, G6_CASE)
     md = prepare_market_data(pp.bars, pp.spec, costs, profile_points=pp.profile)
-    m = run_metrics(_run(pp, frames, v, pp.splits.validation, md=md, costs=costs))
+    m = run_metrics(_run(pp, frames, v, pp.splits.validation, md=md, costs=costs,
+                         swap_ref=swap_ref))
     return {"case": G6_CASE.name, "net_profit": m["net_profit"], "sharpe": m["sharpe"],
             "trades": m["trades"]}
 
@@ -136,14 +156,39 @@ def _screen(entry: dict[str, Any], g6: dict[str, Any], control_wf: float) -> dic
     return {"checks": checks, "promise": all(checks.values())}
 
 
+def _tighten(screen: dict[str, Any], val_sharpe: float, dsr: float, trials: int) -> None:
+    """The extra checks of a ``swap_pct`` run: they can only turn a pass into a fail."""
+    floor = gates.required_sharpe(gates.GateThresholds(), trials)
+    screen["checks"][f"val_sharpe_ge_{floor:.1f}"] = val_sharpe >= floor - 1e-9
+    screen["checks"][f"dsr_ge_{DSR_MIN}"] = dsr >= DSR_MIN
+    screen["dsr"] = dsr
+    screen["promise"] = all(screen["checks"].values())
+
+
+def _check_pct_budget(log: TrialLog, did: str) -> None:
+    """Refuse before anything runs if the new trials would go over the owner's 48."""
+    ids = {trial_id(PCT_TRIAL_KIND, v.name, v.p(), did)
+           for vs in SLOW_FAMILIES.values() for v in vs}
+    used = {r["trial_id"] for r in log.read() if r.get("kind") == PCT_TRIAL_KIND}
+    if len(used | ids) > PCT_BUDGET:
+        raise _fail(f"{len(used)} {PCT_TRIAL_KIND} trials logged; this run would go over "
+                    f"the budget of {PCT_BUDGET} (D-151). An owner decision is needed")
+
+
 def build_slow_report(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
                       costs: CostConfig | None = None, cfg: ReportConfig | None = None,
                       trial_log: TrialLog | None = None, source: str = "",
                       profile_points: pd.Series | None = None,
-                      profile_source: str = "") -> dict[str, Any]:
+                      profile_source: str = "", swap_pct: bool = False) -> dict[str, Any]:
     costs = costs or default_costs(spec)
     cfg = cfg or ReportConfig()
     pp = prepare_research_data(bars, spec, costs, cfg, profile_points)
+    if swap_pct and trial_log is not None:
+        _check_pct_budget(trial_log, pp.did)
+    # Last price of the snapshot: the swap specs were read within days of it. It only
+    # scales a cost, it is not a signal.
+    swap_ref = float(pp.bars["close"].iloc[-1]) if swap_pct else None
+    kind = PCT_TRIAL_KIND if swap_pct else TRIAL_KIND
     frames = higher_frames(pp.bars)
     results: dict[str, Any] = {}
     curves: dict[str, pd.Series] = {}
@@ -151,15 +196,16 @@ def build_slow_report(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
         fam: dict[str, Any] = {"variants": {}}
         fam_curves = {}
         for v in variants:
-            fam["variants"][v.name], fam_curves[v.name] = _run_variant(pp, frames, v)
+            fam["variants"][v.name], fam_curves[v.name] = _run_variant(
+                pp, frames, v, swap_ref)
             if trial_log is not None and family in SLOW_FAMILIES:
-                trial_log.add(TRIAL_KIND, v.name, v.p(), pp.did, split="validation",
+                trial_log.add(kind, v.name, v.p(), pp.did, split="validation",
                               metrics=fam["variants"][v.name]["validation"])
         fam["selected"] = max(fam["variants"].items(),
                               key=lambda kv: kv[1]["validation"]["sharpe"])[0]
         fam["selection_rule"] = "best validation Sharpe"
         sel = next(v for v in variants if v.name == fam["selected"])
-        fam["g6_stress_validation"] = _g6(pp, frames, sel)
+        fam["g6_stress_validation"] = _g6(pp, frames, sel, swap_ref)
         results[family] = fam
         curves[family] = fam_curves[fam["selected"]]
     for family in SLOW_FAMILIES:
@@ -169,6 +215,15 @@ def build_slow_report(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
         ctrl_wf = ctrl["variants"][ctrl["selected"]]["walk_forward"]["sharpe_all_folds"]
         fam["screen"] = _screen(fam["variants"][fam["selected"]],
                                 fam["g6_stress_validation"], ctrl_wf)
+        if swap_pct:
+            sel = next(v for v in SLOW_FAMILIES[family] if v.name == fam["selected"])
+            run = _run(pp, frames, sel, pp.splits.validation, swap_ref=swap_ref)
+            records = trial_log.read() if trial_log is not None else []
+            n = trial_log.count() if trial_log is not None else len(SLOW_FAMILIES)
+            dsr = deflated_sharpe(daily_returns(run).to_numpy(), n,
+                                  daily_sharpe_variance(records))["dsr"]
+            _tighten(fam["screen"], fam["variants"][fam["selected"]]["validation"]["sharpe"],
+                     dsr, n)
     val_days = len(np.unique(pd.DatetimeIndex(
         pp.bars["time_utc"].iloc[pp.splits.validation.start:pp.splits.validation.end]).date))
     test_days = len(np.unique(pd.DatetimeIndex(
@@ -178,6 +233,8 @@ def build_slow_report(bars: pd.DataFrame, spec: SymbolSpec, out_dir: Path, *,
     times = pp.bars["time_utc"]
     report = {
         "report_version": SLOW_REPORT_VERSION, "kind": "slow_timeframe_benchmarks",
+        "swap_model": "pct_of_price" if swap_pct else "fixed_points",
+        "swap_ref_price": swap_ref,
         "created_utc": datetime.now(UTC).isoformat(),
         "source": source, "data_id": pp.did, "bars": len(pp.bars),
         "first_bar_utc": str(times.iloc[0]), "last_bar_utc": str(times.iloc[-1]),
@@ -238,6 +295,7 @@ def write_slow_report(report: dict[str, Any], curves: dict[str, pd.Series],
     md = [
         "# Slow-timeframe benchmark report (H4 / D1, D-111)", "",
         f"- Data: `{report['source']}` id `{report['data_id']}`, {report['bars']} H1 bars",
+        f"- Overnight swap model: {report['swap_model']}",
         f"- Simulated start: {report['account']['initial_balance']:,.0f} USD, 0.25% risk "
         "per trade, stop 3 x ATR(14) of the decision timeframe",
         f"- TRAIN {sp['train']['first_day']}..{sp['train']['last_day']}, VALIDATION "

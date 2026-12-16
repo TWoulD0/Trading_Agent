@@ -383,6 +383,30 @@ def test_one_week_of_swap_is_seven_days():
     assert sim.position.swap == pytest.approx(-74.84 * 0.01 * 7)
 
 
+def test_swap_as_a_share_of_the_price():
+    # D-151: price 2000 now, 4000 when the swap was read -> half the points, both sides.
+    times = ["2024-01-08 18:00", "2024-01-08 19:00", "2024-01-08 20:00", "2024-01-08 21:00",
+             "2024-01-08 23:00", "2024-01-09 00:00"]
+    md = prepare_market_data(make_bars(times, [FLATBAR] * len(times)), xm_spec(), EXACT)
+    for side, points in ((LONG, -74.84), (SHORT, 17.79)):
+        for ref, factor in ((4000.0, 0.5), (2000.0, 1.0), (None, 1.0)):
+            sim = Simulator(md, xm_spec(), costs=EXACT, swap_ref_price=ref,
+                            risk=RiskConfig(atr_period=2, fixed_lots=0.04))
+            sim.reset(2)
+            while not sim.done:
+                sim.step(side)
+            assert sim.position.swap == pytest.approx(points * 0.04 * factor)
+            sim.reconcile()
+
+
+@pytest.mark.parametrize("bad", [0.0, -1.0, float("nan"), float("inf")])
+def test_bad_swap_reference_price_is_refused(bad):
+    times = ["2024-01-08 18:00", "2024-01-08 19:00", "2024-01-08 20:00"]
+    md = prepare_market_data(make_bars(times, [FLATBAR] * 3), xm_spec(), EXACT)
+    with pytest.raises(SimulatorError, match="swap_ref_price"):
+        Simulator(md, xm_spec(), costs=EXACT, swap_ref_price=bad)
+
+
 def test_swap_can_be_switched_off():
     times = ["2024-01-10 18:00", "2024-01-10 19:00", "2024-01-10 20:00", "2024-01-10 21:00",
              "2024-01-10 23:00"]

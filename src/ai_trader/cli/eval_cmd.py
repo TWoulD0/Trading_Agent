@@ -119,6 +119,10 @@ def add_eval_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[ty
                     help="symbol specs JSON (default: tests/fixtures/xm_<symbol>_specs.json)")
 
 
+    sl.add_argument("--swap-pct", action="store_true",
+                    help="swap as a constant share of the price (D-151); new trials, "
+                         "own folder reports/slow-pct/")
+
     ma = esub.add_parser("managed", help="M5e: structure rules x trade management "
                                           "(never the sealed test)")
     ma.add_argument("--fixture", action="store_true",
@@ -212,12 +216,13 @@ def run_slow(config: AppConfig, args: argparse.Namespace) -> int:
     from ai_trader.evaluation.slow_report import build_slow_report  # noqa: PLC0415
 
     spec = load_spec_for(args)
+    stage = "slow-pct" if args.swap_pct else "slow"
     if args.fixture:
         from ai_trader.cli.sim_cmd import load_fixture_bars  # noqa: PLC0415
 
         bars = load_fixture_bars(args.fixtures)
-        out = config.paths.reports_dir / "slow" / "fixture"
-        report = build_slow_report(bars, spec, out, cfg=FIXTURE_CONFIG,
+        out = config.paths.reports_dir / stage / "fixture"
+        report = build_slow_report(bars, spec, out, cfg=FIXTURE_CONFIG, swap_pct=args.swap_pct,
                                    source="fixture:xm_gold_h1_2024-02-25_2024-05-04")
     else:
         folder = storage.latest_snapshot(config.paths.datasets_dir, XM_SOURCE, args.symbol,
@@ -225,10 +230,10 @@ def run_slow(config: AppConfig, args: argparse.Namespace) -> int:
         bars, manifest = storage.read_snapshot(folder)
         bars = bars.dropna(subset=["time_utc"]).reset_index(drop=True)
         sid = manifest["snapshot_id"]
-        out = config.paths.reports_dir / "slow" / args.symbol / sid
+        out = config.paths.reports_dir / stage / args.symbol / sid
         profile = load_spread_profile(m1_dir(config, args.symbol), args.symbol, sid)
         log = TrialLog(config.paths.reports_dir / "trials.jsonl")
-        report = build_slow_report(bars, spec, out, trial_log=log,
+        report = build_slow_report(bars, spec, out, trial_log=log, swap_pct=args.swap_pct,
                                    source=f"{XM_SOURCE}/{args.symbol}/H1/{sid}",
                                    profile_points=profile,
                                    profile_source=f"{m1_dir(config, args.symbol).as_posix()}"
