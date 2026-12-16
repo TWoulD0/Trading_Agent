@@ -72,6 +72,13 @@ NO EDGE FOUND (D-152). The old fee was too high and the fix made almost every re
 but no rule passed. On US500 and US100 the winning rules did worse than simply holding the
 index. **Always compare with buy-and-hold:** a rule that earns less than holding adds nothing.
 
+## Small charts: 1, 5, 15 and 30 minutes (added 2026-12-16)
+
+NO EDGE FOUND (D-158). All 96 setups lost money, and no pattern passed. The price moves less
+in a small bar, but the spread stays the same. So one trade costs 14% of a normal bar move on
+the 30-minute chart, 20% on 15, 38% on 5 and **96% on the 1-minute chart**. **Smaller chart =
+more trades = more costs.** Before costs the rules are near zero, so there is no hidden signal.
+
 ## What this means for M5e
 
 - Trade management changes **how** a trade ends (cut losers, keep winners). It cannot
