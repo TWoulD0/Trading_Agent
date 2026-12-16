@@ -29,7 +29,7 @@ Owner OK (2026-12-16 00:09 UTC): "go ahead", in answer to the request to fix the
 
 ### Risks / known limits
 - R-073 Today's swap percentage is still used for all years (D-151), so old years stay a little pessimistic for longs.
-- R-074 The managed rules (M5e, M5f) were not run again with the new fee. They hold at most 5 days, and their longs in old years were also charged too much. All 72 runs lost on TRAIN.
+- R-074 The managed rules (M5e, M5f) were not run again with the new fee. They hold at most 5 days, and their longs in old years were also charged too much. All 96 runs (24 on each of GOLD, EURUSD, US100Cash, OILCash) lost on TRAIN.
 - R-075 Slow rules make few trades (5–90 here for most), so each Sharpe is uncertain.
 
 ## 2026-12-16 — M5f: the same tests on other markets (local thread, Windows PC)
