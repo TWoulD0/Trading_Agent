@@ -37,6 +37,18 @@ Short summary of what every experiment up to M5c taught us. Details and numbers 
 6. **Inputs were mostly "where is the price now".** Trend, support / resistance, breakout
    and failed breakout as a trader sees them (from confirmed swings) were not inputs yet.
 
+## Result of M5e (added after the PC run, 2026-12-15 UTC)
+
+NO EDGE FOUND: 0 of 24 setups passed (D-139). New lessons:
+
+- **A stop ladder changes the shape of the result, not the edge.** With the same entries,
+  the owner's ladder was about as good as a fixed stop (median walk-forward Sharpe −0.54
+  against −0.48). A 3R take profit made it worse (−0.99).
+- **A good period is not an edge.** 10 of 24 setups made money on VALIDATION (2022–2024),
+  but all 24 lost money on TRAIN (2015–2022).
+- **Voting did not fix weak rules.** The team of five different rules was worse than its
+  best member.
+
 ## What this means for M5e
 
 - Trade management changes **how** a trade ends (cut losers, keep winners). It cannot

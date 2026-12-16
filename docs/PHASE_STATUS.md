@@ -1,6 +1,6 @@
 # Phase status
 
-**M5e trade management + market structure: code done (cloud), real-data run pending on the owner's PC.** Owner approved a new M5e budget of 100 trials (D-132). Earlier: M5d and M5c both NO EDGE FOUND (D-129, D-130); 298 of the first 300 trials used. Lessons from all experiments: `docs/LESSONS.md`.
+**M5e trade management + market structure: done. Result: NO EDGE FOUND (D-139).** 24 setups tested on real gold data, none passed; 24 of the 100 M5e trials used (D-132), 322 trials in total. Next step needs an owner decision (D-140). Earlier: M5d and M5c both NO EDGE FOUND (D-129, D-130); 298 of the first 300 trials used. Lessons from all experiments: `docs/LESSONS.md`.
 
 ## M5e: trade management + market structure (2026-12-15)
 
@@ -19,7 +19,21 @@ Owner idea (2026-12-15): stop loss and take profit, the owner's stop ladder (1R 
 | Report: VALIDATION + screen + walk-forward, never the sealed test, re-run adds no trial | Done (cloud, synthetic bars) | D-137; `test_report_logs_every_setup_never_opens_the_test_and_writes_replays` |
 | CLI `eval managed` (`--plan`, `--fixture`) | Done (cloud) | `test_cli_plan_and_fixture_smoke` |
 | Dashboard: stop loss path, take profit, support / resistance, R per trade | Done (cloud; looked at in a browser on the fixture replay, no console errors) | D-138 |
-| Real run on gold | **Pending (PC)** | — |
+| Real run on gold | Done (PC, 2026-12-15 UTC): **0 of 24 passed, NO EDGE FOUND**, trials 298 → 322 | D-139; `reports/m5e/GOLD/20261213T001947Z/` (local only) |
+| Dashboard on the real run | Done (PC): all 24 setups listed; stop loss, take profit, support / resistance visible; no console errors | D-138, D-139 |
+
+### Results (VALIDATION 2022-05-24..2024-08-26, after costs, 10,000 USD simulated start)
+
+Best management style of each entry rule by VALIDATION Sharpe. Full table of 24: the local report.
+
+| Entry | Best management | Net USD | Sharpe | Trades | G6 net USD | DSR | WF Sharpe | TRAIN net USD | Screen |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| trend_pullback | plain | +1,037 | 0.78 | 210 | +594 | 0.025 | 0.29 | −1,569 | fail |
+| failed_breakout | ladder | +1,070 | 0.74 | 629 | −28 | 0.025 | −0.07 | −2,756 | fail |
+| breakout | ladder | +510 | 0.36 | 750 | −625 | 0.006 | −0.56 | −3,726 | fail |
+| vote_team | plain | +296 | 0.20 | 504 | −673 | 0.003 | −0.61 | −3,217 | fail |
+| sr_bounce | plain | −263 | −0.10 | 589 | −1,530 | 0.001 | −0.40 | −4,169 | fail |
+| reversal | swing_ladder | −733 | −0.80 | 348 | −1,017 | 0.000 | −0.71 | −2,490 | fail |
 
 ### How to run it (owner, PC, a few minutes, no PyTorch)
 
@@ -28,7 +42,7 @@ Owner idea (2026-12-15): stop loss and take profit, the owner's stop ladder (1R 
 3. Read `reports\m5e\GOLD\<snapshot>\managed_report.md`.
 4. Look at the trades: `python -m ai_trader dashboard --live --runs artifacts\m5e`, open `http://127.0.0.1:8765`, pick a setup in "Run".
 
-M5d chart pattern finder: done. Result: NO EDGE FOUND (D-128, D-129).** No pattern passed the TRAIN scan in either PC run; no trial was used (91 of 300). **M5c automatic edge search: done. Result: NO EDGE FOUND (D-130)**: 40 setups, none passed the screen; trial budget used up (298 of 300). It runs in parallel with the M5c automatic edge search (owner OK, 2026-12-14). Both share the trial budget.
+**M5d chart pattern finder: done. Result: NO EDGE FOUND (D-128, D-129).** No pattern passed the TRAIN scan in either PC run; no trial was used (91 of 300). **M5c automatic edge search: done. Result: NO EDGE FOUND (D-130)**: 40 setups, none passed the screen; trial budget used up (298 of 300). It runs in parallel with the M5c automatic edge search (owner OK, 2026-12-14). Both share the trial budget.
 
 ## M5d: chart pattern finder (2026-12-14)
 

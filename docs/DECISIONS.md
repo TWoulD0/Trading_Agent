@@ -2,6 +2,22 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-15 — M5e: real-data result (local thread)
+
+Read-only run on the stored gold snapshot `20261213T001947Z` (data id `b1e403b4ca8a3ac8`, 67,639 H1 bars). No MT5 connection, no PyTorch training, sealed test not used.
+
+### Decisions
+- **D-139 Result: NO EDGE FOUND (M5e, PC run 2026-12-15 UTC, 70 seconds).** All 24 pre-registered setups (plan hash `a24c9d9773919e4b`) ran; **none passed the VALIDATION screen**, so there is no finalist. Trials: 298 → 322 in total, **24 of 100** of the M5e budget. Report: `reports/m5e/GOLD/20261213T001947Z/managed_report.{json,md}` (local only).
+  - Best setup: `trend_pullback|plain`: +1,037 USD on 10,000, Sharpe 0.78 (needs 0.8), 210 trades, G6 stress +594 USD, but DSR 0.025 (needs 0.95). Walk-forward Sharpe 0.29, 58% profitable folds (needs 60%). On TRAIN it **lost** 1,569 USD (Sharpe −0.49).
+  - 10 of 24 setups made money on VALIDATION, **0 of 24 on TRAIN**. Only 2 of 24 have a positive walk-forward Sharpe, only 1 survives the G6 cost stress, and no setup passes all three walk-forward checks.
+  - The vote team (the owner's "swarm") did not help: best +296 USD, Sharpe 0.20, walk-forward −0.61.
+  - Stop management did not create an edge. Median over the 6 entries (VALIDATION Sharpe / walk-forward Sharpe): plain −0.03 / −0.48, ladder 0.13 / −0.54, ladder + TP 3R −0.30 / −0.99, swing stop + ladder −0.46 / −0.55.
+- **D-140 Recommendation: do not spend the other 76 M5e trials on variants of these rules, and do not build the agent that sets its own stop.** That agent was planned only if the fixed rules showed something (M5e plan), and they did not. The owner decides.
+
+### Risks / known limits
+- R-068 "Avg R" in the report is price result only; it does not include the overnight swap. So a setup can show a positive average R and still lose money (for example `sr_bounce|plain`: +0.05 R, −263 USD). Net USD and Sharpe include all costs and decide the screen.
+- R-069 Small display bugs, no effect on the result: in `managed_report.json` some yes/no checks of the `swing_ladder` setups are saved as the text "True"/"False" instead of true/false (the screen itself is calculated before saving). The dashboard's search table says "trials used 322 of 300", because it counts the M5e trials against the old budget.
+
 ## 2026-12-15 — M5e: trade management + market structure (cloud thread)
 
 The owner wrote (2026-12-15): the agents never set a stop loss or take profit; "if the chart go 1RR i put my SL in 0 ... and if go to 2RR i put SL in 1RR", and the agents must also know up/down trend, reversal, support and resistance, breakout and failed breakout. Later: "many agents trading together and voting" (the coordinator proposed one vote team of different rules, fixed in advance; owner: "ok"), and see SL, TP and support/resistance on the dashboard. No MT5, no order code, no real-data run in the cloud, no sealed test. Lessons from all earlier experiments: `docs/LESSONS.md`.
