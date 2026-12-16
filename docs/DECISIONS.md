@@ -2,6 +2,63 @@
 
 Newest first. Local threads do not load project memory, so every decision goes here.
 
+## 2026-12-16 — M5f: the same tests on other markets (local thread, Windows PC)
+
+The coordinator offered three options and recommended "same tests on other markets". The owner answered (2026-12-15 23:37 UTC): "we need to find the edge, i don't care how but we need to find out". The owner did not name an option; the coordinator chose this one. Order of work: EUR/USD first (data already on disk), then silver, US indices and oil (these need new read-only MT5 downloads, D-101).
+
+### Decisions
+- **D-141 Pre-registered plan for other markets (written and committed before any M5f result).** No new rules: only the existing, fixed tools, unchanged, on each market's own H1 snapshot:
+  1. `patterns run`: library hash `cd691534f790a70b`, TRAIN scan first (no trials), at most 10 candidates to VALIDATION.
+  2. `eval managed`: plan hash `a24c9d9773919e4b`, 24 trials.
+  3. `eval slow`: the 12 rules of D-111, 12 trials, the D-111 screen. It was written for gold; the rules are used without any change.
+  4. `eval benchmarks` (11 trials) where it has not run yet (EUR/USD has it, D-108).
+  Splits, folds, costs (each symbol's own measured uplift), risk and screens are those of `RESEARCH_PROTOCOL.md`, D-111, D-124..D-126 and D-137. No PPO training. **The sealed test of every market stays closed.**
+- **D-142 Trials.** At most 57 per market (11 + 12 + 24 + 10). The managed trials are kind `m5e_managed`, so they use the M5e budget of 100 that the owner approved (D-132): 24 are used, so it fits three more markets. The benchmark, slow and pattern trials go over the old 300 budget. The owner did not approve a number for these; the basis is the owner's message above. Nothing is made easier by the new markets: all trials go to the same `reports/trials.jsonl`, the Deflated Sharpe Ratio counts **all** trials of **all** markets, and the G2 Sharpe floor rises with the total (§8: 0.8 to 400 trials, 0.9 to 500, 1.0 to 600). The pattern finder still refuses VALIDATION above 300 trials; that check is not changed here.
+- **D-143 How to read several markets together.** Testing more markets gives luck more chances. One market that passes is a candidate, not an edge: it still needs its walk-forward checks and then the owner's decision on its sealed test.
+
+- **D-144 Result on EUR/USD: NO EDGE FOUND (PC run 2026-12-16 UTC).** Stored snapshot `20261214T004126Z` (data id `ca12084cf7dcc491`, 71,174 H1 bars), no MT5 connection, sealed test not used. Trials 322 → 358 (managed 24, slow 12, patterns 0); M5e budget 48 of 100.
+  - Patterns: 0 of 558 candidates passed the TRAIN scan; 21 were positive after costs. Best: `prevday_break_up_asia|short|h24`, t = 1.75, only 269 trades. Nothing went to VALIDATION.
+  - Managed rules: 0 of 24 passed. 1 of 24 made money on VALIDATION (`failed_breakout|swing_ladder`: +198 USD, Sharpe 0.22, 436 trades); it lost 2,861 USD on TRAIN and 680 USD in the G6 cost stress, DSR 0.000. **All 24 lost on TRAIN, and all 24 have a negative walk-forward Sharpe.**
+  - Slow rules: no family shows promise. Best VALIDATION Sharpe 0.24 (D1 momentum 250, 12 trades; walk-forward 0.14, 58% profitable folds); the screen needs 0.7 and 60%.
+  - Cost spread / ATR(14) on VALIDATION: H1 15.9%, H4 7.4%, D1 2.7%. On H1 the spread is about twice the gold share, and the managed results are clearly worse than on gold.
+- **D-145 Four new markets, read-only (written before any strategy result on them).** The owner opened MT5 and added the symbols (2026-12-15 23:42 UTC). XM demo `SILVER`, `US500Cash`, `US100Cash`, `OILCash`; H1/H4/D1 bars and one week of ticks, datasets now 29 MB.
+  - Hours: all four open Sunday 18:00 New York, close Friday 17:00, daily break 17:00–18:00, like gold (new session name `cash_cfd` for indices and oil).
+  - Swap: indices and oil use MT5 swap mode 3 (money per lot in the margin currency). It is turned into the same money in points, USD only; triple day is Friday. OILCash swap is 0.
+  - MT5 cross-check passed 8/8 for all four. The index check first failed 3 of 8 margins: the gold test cases use lots down to 0.01, and MT5 rounds margins of 0.20 USD to cents. Index cases now use lots XM allows (0.1 and up); the tolerance is unchanged.
+  - Clock: rule from GOLD, checked with the week-open and daily-break anchors: PROVEN for all (SILVER 593 of 593 weeks; US500 542 of 543; US100 543 of 544; OIL 525 of 547; every disagreement is in a US/EU DST mismatch week). **The PC clock was 2 hours fast during this work** (PC 01:52:50 UTC, an internet time header 23:52:51 UTC), so the live tick check first said offset 0. Against the internet time it is +2, the same as the rule; `--tick-offset 2` was passed by hand for this reason. Snapshot names and report times from this session are therefore 2 hours ahead. Bar times come from the broker and are not affected.
+  - Start of the hourly history: silver 2015-06-28 (as gold), indices 2016-06-06, oil 2016-02-22 (raw dates).
+
+| Market | Snapshot | Data id | TRAIN | VALIDATION | Sealed test from | Spread / ATR, TRAIN | With slippage |
+|---|---|---|---|---|---|---:|---:|
+| SILVER | `20261216T015402Z` | `68e752b17a085de2` | 2015-07-27..2022-05-10 | 2022-05-25..2024-08-27 | 2024-09-11 | 66% | 81% |
+| US500Cash | `20261216T015406Z` | `c80d9a2cc45ebb43` | 2016-07-04..2022-09-23 | 2022-10-10..2024-11-04 | 2024-11-19 | 12% | 18% |
+| US100Cash | `20261216T015411Z` | `33cadc07020f31ae` | 2016-07-04..2022-09-23 | 2022-10-10..2024-11-04 | 2024-11-19 | 11% | 16% |
+| OILCash | `20261216T015415Z` | `337fff7fee5ee486` | 2016-03-19..2022-07-29 | 2022-08-15..2024-10-07 | 2024-10-22 | 11% | 45% |
+| (GOLD) | | | | | | 12% | 16% |
+
+- **D-146 Costs.** Spread uplift from ticks 2026-12-07..12, rounded up: SILVER 1.17 (measured 1.163), US500 1.01 (1.000), US100 1.01 (1.002), OIL 1.08 (1.071). Slippage stays at 5 points for silver and oil. For the indices 5 points is almost nothing next to the spread (80 and 290 points), so it is raised to 20 (US500) and 60 (US100), and the G6 extra slippage grows in the same ratio. This only makes costs higher. GOLD and EURUSD are unchanged.
+- **D-147 Which tests on which market (chosen from costs only).** Correction to D-142: the M5e budget has 52 trials left after EUR/USD, so `eval managed` fits **two** more markets, not three. They are the index and the non-index market with the lowest cost share with slippage: **US100Cash** (16%) and **OILCash** (45%). US500 is left out of `eval managed` because it moves almost like US100. All four markets get `eval benchmarks`, `patterns run` and `eval slow`. Planned new trials: 44 + 48 + 48 = 140, total about 498.
+- **D-148 Result on silver, US500, US100 and oil: NO EDGE FOUND (PC run, 2026-12-16 UTC by the fast PC clock).** 12 runs + 2 managed runs, all finished without errors. Trials 358 → **498** in total; M5e budget **96 of 100**. Sealed tests not used.
+
+| Market | Patterns passing the TRAIN scan (of 558) | Best active benchmark, VALIDATION Sharpe / walk-forward | Slow rules with promise | Managed rules passing (of 24) |
+|---|---|---|---|---|
+| SILVER | 0 (1 positive after costs) | breakout 0.14 / −0.55 | none | not run (D-147) |
+| US500Cash | 0 (13 positive) | trend 0.17 / −0.04 | none | not run (D-147) |
+| US100Cash | 0 (18 positive) | breakout 0.04 / −0.32 | none | 0 |
+| OILCash | 0 (2 positive) | trend −0.51 / −0.67 | none | 0 |
+
+  - Best setup of all: US100 `reversal|ladder`: +1,552 USD on 10,000, Sharpe 1.49, 330 trades, G6 stress +929 USD. It fails: DSR 0.011 (needs 0.95), walk-forward Sharpe 0.11 with 45% profitable folds (needs 60%), and on TRAIN it **lost** 2,999 USD (Sharpe −1.42). One good period after about 500 tries is what luck looks like.
+  - US100 managed: 10 of 24 positive on VALIDATION, 9 of 24 in walk-forward, **0 of 24 on TRAIN**. Oil managed: 0 of 24 positive anywhere.
+  - Buy-and-hold of the indices had VALIDATION Sharpe 0.81–0.87, because the US market rose 58% (US500) and 83% (US100) in that period. It is a control, not an edge; its walk-forward Sharpe is −0.10 to 0.27.
+- **D-149 Problem found: the overnight fee is too high for old years.** The simulator charges today's swap in fixed points for all years (A-007, R-050). Prices were much lower then, so the same points are a much bigger share: US100 long swap is 6.9% a year of today's price but 39.9% at the start of TRAIN (US500 6.9% / 22.7%, silver 10.8% / 31.4%, gold 7.3% / 24.9%; EUR/USD is fine). So TRAIN and early walk-forward results of trades held overnight are too pessimistic for longs (and too generous for shorts), also in the earlier gold work.
+  - Checked after the runs, on **TRAIN only, no trials**: the pattern scan again with swap as a constant % of price, and with no swap at all. **Still 0 of 558 pass on all six markets**, so the pattern result stands. The slow rules (days to weeks) and the managed rules (up to 5 days) were **not** re-checked; their results are less certain, the slow rules most of all.
+- **D-150 Recommendation (the owner decides).** Fix the swap model (constant % of price) and run only the slow rules again on gold, silver, US500 and US100: 4 × 12 = 48 new trials. It changes the frozen cost model and goes further over the old trial budget, so it needs an owner OK first. More variants of the hourly rules are not recommended.
+
+### Risks / known limits
+- R-070 US500 and silver did not get the managed rules (budget, D-147). Crypto and single stocks are not tested.
+- R-071 OILCash has no bar spread before 2023-03, so most of its TRAIN costs use the median spread profile of later years (3 points). Real old spreads may have been higher. Its slippage of 5 points is more than the spread, so total costs are still high.
+- R-072 Swap and spread facts are those of December 2026, used for all years (like A-007). The zero swap of OILCash may hide roll costs inside the price.
+
 ## 2026-12-15 — M5e: real-data result (local thread)
 
 Read-only run on the stored gold snapshot `20261213T001947Z` (data id `b1e403b4ca8a3ac8`, 67,639 H1 bars). No MT5 connection, no PyTorch training, sealed test not used.

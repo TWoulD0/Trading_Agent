@@ -1,5 +1,24 @@
 # Phase status
 
+**M5f other markets: done. Result: NO EDGE FOUND on EUR/USD, silver, US500, US100 and oil (D-144, D-148).** 498 trials in total; M5e budget 96 of 100. A cost-model problem was found (overnight fee too high in old years, D-149); fixing it and re-running the slow rules needs an owner decision (D-150).
+
+## M5f: the same tests on other markets (2026-12-16)
+
+Pre-registered in D-141..D-143 before any M5f result. Same fixed tools, no new rules, no PPO. **The sealed tests are never opened.**
+
+| Market | Data | Patterns (TRAIN scan) | Managed rules | Slow rules (H4 / D1) | Result |
+|---|---|---|---|---|---|
+| EUR/USD | On disk (`20261214T004126Z`) | 0 of 558 | 0 of 24 | 0 of 4 families | **NO EDGE FOUND** (D-144) |
+| SILVER | `20261216T015402Z` | 0 of 558 | not run (D-147) | 0 of 4 families | **NO EDGE FOUND** (D-148) |
+| US500Cash | `20261216T015406Z` | 0 of 558 | not run (D-147) | 0 of 4 families | **NO EDGE FOUND** (D-148) |
+| US100Cash | `20261216T015411Z` | 0 of 558 | 0 of 24 | 0 of 4 families | **NO EDGE FOUND** (D-148) |
+| OILCash | `20261216T015415Z` | 0 of 558 | 0 of 24 | 0 of 4 families | **NO EDGE FOUND** (D-148) |
+
+New code: money-per-lot swap, `cash_cfd` hours, measured costs per symbol, index cross-check cases (D-145, D-146); tests in `tests/unit/test_instruments_m5f.py`. MT5 cross-check 8/8 on all four.
+
+Commands: `python -m ai_trader patterns run|eval managed|eval slow --symbol <SYMBOL>`. Reports (local only): `reports/patterns/<SYMBOL>/`, `reports/m5e/<SYMBOL>/`, `reports/slow/<SYMBOL>/`, `reports/m3/<snapshot>/`.
+
+
 **M5e trade management + market structure: done. Result: NO EDGE FOUND (D-139).** 24 setups tested on real gold data, none passed; 24 of the 100 M5e trials used (D-132), 322 trials in total. Next step needs an owner decision (D-140). Earlier: M5d and M5c both NO EDGE FOUND (D-129, D-130); 298 of the first 300 trials used. Lessons from all experiments: `docs/LESSONS.md`.
 
 ## M5e: trade management + market structure (2026-12-15)

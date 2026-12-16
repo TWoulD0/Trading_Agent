@@ -38,9 +38,15 @@ STRESS_CASES: tuple[StressCase, ...] = (
 )
 
 
+DEFAULT_SLIPPAGE_POINTS = 5.0
+
+
 def stressed_costs(base: CostConfig, case: StressCase) -> CostConfig:
+    """The stress case on top of ``base``. A symbol with a bigger base slippage gets a
+    bigger extra slippage in the same ratio (D-146); the extra is never made smaller."""
+    scale = max(1.0, base.slippage_points / DEFAULT_SLIPPAGE_POINTS)
     return replace(base, spread_stress=base.spread_stress * case.spread_stress,
-                   slippage_points=base.slippage_points + case.extra_slippage_points)
+                   slippage_points=base.slippage_points + scale * case.extra_slippage_points)
 
 
 def run_stress(policy_factory: Callable[[], Policy], make_md: Callable[[CostConfig], MarketData],
