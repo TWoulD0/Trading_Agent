@@ -16,6 +16,15 @@ The coordinator offered three options and recommended "same tests on other marke
 - **D-142 Trials.** At most 57 per market (11 + 12 + 24 + 10). The managed trials are kind `m5e_managed`, so they use the M5e budget of 100 that the owner approved (D-132): 24 are used, so it fits three more markets. The benchmark, slow and pattern trials go over the old 300 budget. The owner did not approve a number for these; the basis is the owner's message above. Nothing is made easier by the new markets: all trials go to the same `reports/trials.jsonl`, the Deflated Sharpe Ratio counts **all** trials of **all** markets, and the G2 Sharpe floor rises with the total (§8: 0.8 to 400 trials, 0.9 to 500, 1.0 to 600). The pattern finder still refuses VALIDATION above 300 trials; that check is not changed here.
 - **D-143 How to read several markets together.** Testing more markets gives luck more chances. One market that passes is a candidate, not an edge: it still needs its walk-forward checks and then the owner's decision on its sealed test.
 
+- **D-144 Result on EUR/USD: NO EDGE FOUND (PC run 2026-12-16 UTC).** Stored snapshot `20261214T004126Z` (data id `ca12084cf7dcc491`, 71,174 H1 bars), no MT5 connection, sealed test not used. Trials 322 → 358 (managed 24, slow 12, patterns 0); M5e budget 48 of 100.
+  - Patterns: 0 of 558 candidates passed the TRAIN scan; 21 were positive after costs. Best: `prevday_break_up_asia|short|h24`, t = 1.75, only 269 trades. Nothing went to VALIDATION.
+  - Managed rules: 0 of 24 passed. 1 of 24 made money on VALIDATION (`failed_breakout|swing_ladder`: +198 USD, Sharpe 0.22, 436 trades); it lost 2,861 USD on TRAIN and 680 USD in the G6 cost stress, DSR 0.000. **All 24 lost on TRAIN, and all 24 have a negative walk-forward Sharpe.**
+  - Slow rules: no family shows promise. Best VALIDATION Sharpe 0.24 (D1 momentum 250, 12 trades; walk-forward 0.14, 58% profitable folds); the screen needs 0.7 and 60%.
+  - Cost spread / ATR(14) on VALIDATION: H1 15.9%, H4 7.4%, D1 2.7%. On H1 the spread is about twice the gold share, and the managed results are clearly worse than on gold.
+
+### Risks / known limits
+- R-070 Silver, US indices and oil are not tested yet. MT5 was closed on the PC, and the symbols must be shown in Market Watch by the owner (our reader does not change terminal settings). Indices and oil probably also need new market hours and perhaps new swap and margin formulas in the simulator; unknown ones are refused (fail closed).
+
 ## 2026-12-15 — M5e: real-data result (local thread)
 
 Read-only run on the stored gold snapshot `20261213T001947Z` (data id `b1e403b4ca8a3ac8`, 67,639 H1 bars). No MT5 connection, no PyTorch training, sealed test not used.

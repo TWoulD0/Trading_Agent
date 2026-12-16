@@ -49,6 +49,12 @@ NO EDGE FOUND: 0 of 24 setups passed (D-139). New lessons:
 - **Voting did not fix weak rules.** The team of five different rules was worse than its
   best member.
 
+## EUR/USD with the same tools (added 2026-12-16)
+
+NO EDGE FOUND (D-144). All 24 managed setups lost on TRAIN and in walk-forward. The spread
+is 16% of an hourly move there, about twice the gold share. So a new market helps only if
+its costs are small compared with its moves: check that number first.
+
 ## What this means for M5e
 
 - Trade management changes **how** a trade ends (cut losers, keep winners). It cannot

@@ -1,5 +1,19 @@
 # Phase status
 
+**M5f other markets: in progress. EUR/USD is done: NO EDGE FOUND (D-144).** Trials: 358 in total. Waiting for the owner to open MT5 and show silver, US500, US100 and oil in Market Watch.
+
+## M5f: the same tests on other markets (2026-12-16)
+
+Pre-registered in D-141..D-143 before any M5f result. Same fixed tools, no new rules, no PPO. **The sealed tests are never opened.**
+
+| Market | Data | Patterns (TRAIN scan) | Managed rules | Slow rules (H4 / D1) | Result |
+|---|---|---|---|---|---|
+| EUR/USD | On disk (`20261214T004126Z`) | 0 of 558 | 0 of 24 | 0 of 4 families | **NO EDGE FOUND** (D-144) |
+| Silver, US500, US100, oil | Not downloaded | not run | not run | not run | waiting for MT5 (R-070) |
+
+Commands: `python -m ai_trader patterns run|eval managed|eval slow --symbol EURUSD`. Reports (local only): `reports/patterns/EURUSD/`, `reports/m5e/EURUSD/`, `reports/slow/EURUSD/`.
+
+
 **M5e trade management + market structure: done. Result: NO EDGE FOUND (D-139).** 24 setups tested on real gold data, none passed; 24 of the 100 M5e trials used (D-132), 322 trials in total. Next step needs an owner decision (D-140). Earlier: M5d and M5c both NO EDGE FOUND (D-129, D-130); 298 of the first 300 trials used. Lessons from all experiments: `docs/LESSONS.md`.
 
 ## M5e: trade management + market structure (2026-12-15)
