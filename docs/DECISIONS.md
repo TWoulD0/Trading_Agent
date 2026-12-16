@@ -21,9 +21,28 @@ The coordinator offered three options and recommended "same tests on other marke
   - Managed rules: 0 of 24 passed. 1 of 24 made money on VALIDATION (`failed_breakout|swing_ladder`: +198 USD, Sharpe 0.22, 436 trades); it lost 2,861 USD on TRAIN and 680 USD in the G6 cost stress, DSR 0.000. **All 24 lost on TRAIN, and all 24 have a negative walk-forward Sharpe.**
   - Slow rules: no family shows promise. Best VALIDATION Sharpe 0.24 (D1 momentum 250, 12 trades; walk-forward 0.14, 58% profitable folds); the screen needs 0.7 and 60%.
   - Cost spread / ATR(14) on VALIDATION: H1 15.9%, H4 7.4%, D1 2.7%. On H1 the spread is about twice the gold share, and the managed results are clearly worse than on gold.
+- **D-145 Four new markets, read-only (written before any strategy result on them).** The owner opened MT5 and added the symbols (2026-12-15 23:42 UTC). XM demo `SILVER`, `US500Cash`, `US100Cash`, `OILCash`; H1/H4/D1 bars and one week of ticks, datasets now 29 MB.
+  - Hours: all four open Sunday 18:00 New York, close Friday 17:00, daily break 17:00–18:00, like gold (new session name `cash_cfd` for indices and oil).
+  - Swap: indices and oil use MT5 swap mode 3 (money per lot in the margin currency). It is turned into the same money in points, USD only; triple day is Friday. OILCash swap is 0.
+  - MT5 cross-check passed 8/8 for all four. The index check first failed 3 of 8 margins: the gold test cases use lots down to 0.01, and MT5 rounds margins of 0.20 USD to cents. Index cases now use lots XM allows (0.1 and up); the tolerance is unchanged.
+  - Clock: rule from GOLD, checked with the week-open and daily-break anchors: PROVEN for all (SILVER 593 of 593 weeks; US500 542 of 543; US100 543 of 544; OIL 525 of 547; every disagreement is in a US/EU DST mismatch week). **The PC clock was 2 hours fast during this work** (PC 01:52:50 UTC, an internet time header 23:52:51 UTC), so the live tick check first said offset 0. Against the internet time it is +2, the same as the rule; `--tick-offset 2` was passed by hand for this reason. Snapshot names and report times from this session are therefore 2 hours ahead. Bar times come from the broker and are not affected.
+  - Start of the hourly history: silver 2015-06-28 (as gold), indices 2016-06-06, oil 2016-02-22 (raw dates).
+
+| Market | Snapshot | Data id | TRAIN | VALIDATION | Sealed test from | Spread / ATR, TRAIN | With slippage |
+|---|---|---|---|---|---|---:|---:|
+| SILVER | `20261216T015402Z` | `68e752b17a085de2` | 2015-07-27..2022-05-10 | 2022-05-25..2024-08-27 | 2024-09-11 | 66% | 81% |
+| US500Cash | `20261216T015406Z` | `c80d9a2cc45ebb43` | 2016-07-04..2022-09-23 | 2022-10-10..2024-11-04 | 2024-11-19 | 12% | 18% |
+| US100Cash | `20261216T015411Z` | `33cadc07020f31ae` | 2016-07-04..2022-09-23 | 2022-10-10..2024-11-04 | 2024-11-19 | 11% | 16% |
+| OILCash | `20261216T015415Z` | `337fff7fee5ee486` | 2016-03-19..2022-07-29 | 2022-08-15..2024-10-07 | 2024-10-22 | 11% | 45% |
+| (GOLD) | | | | | | 12% | 16% |
+
+- **D-146 Costs.** Spread uplift from ticks 2026-12-07..12, rounded up: SILVER 1.17 (measured 1.163), US500 1.01 (1.000), US100 1.01 (1.002), OIL 1.08 (1.071). Slippage stays at 5 points for silver and oil. For the indices 5 points is almost nothing next to the spread (80 and 290 points), so it is raised to 20 (US500) and 60 (US100), and the G6 extra slippage grows in the same ratio. This only makes costs higher. GOLD and EURUSD are unchanged.
+- **D-147 Which tests on which market (chosen from costs only).** Correction to D-142: the M5e budget has 52 trials left after EUR/USD, so `eval managed` fits **two** more markets, not three. They are the index and the non-index market with the lowest cost share with slippage: **US100Cash** (16%) and **OILCash** (45%). US500 is left out of `eval managed` because it moves almost like US100. All four markets get `eval benchmarks`, `patterns run` and `eval slow`. Planned new trials: 44 + 48 + 48 = 140, total about 498.
 
 ### Risks / known limits
 - R-070 Silver, US indices and oil are not tested yet. MT5 was closed on the PC, and the symbols must be shown in Market Watch by the owner (our reader does not change terminal settings). Indices and oil probably also need new market hours and perhaps new swap and margin formulas in the simulator; unknown ones are refused (fail closed).
+- R-071 OILCash has no bar spread before 2023-03, so most of its TRAIN costs use the median spread profile of later years (3 points). Real old spreads may have been higher. Its slippage of 5 points is more than the spread, so total costs are still high.
+- R-072 Swap and spread facts are those of December 2026, used for all years (like A-007). The zero swap of OILCash may hide roll costs inside the price.
 
 ## 2026-12-15 — M5e: real-data result (local thread)
 

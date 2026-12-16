@@ -96,7 +96,8 @@ def default_costs(spec: SymbolSpec) -> CostConfig:
 
     Unknown symbols raise (fail closed): measure the uplift first.
     """
-    return CostConfig(spread_uplift=instrument(spec.name).spread_uplift)
+    inst = instrument(spec.name)
+    return CostConfig(spread_uplift=inst.spread_uplift, slippage_points=inst.slippage_points)
 
 
 def cost_spread_points(bars: pd.DataFrame, point: float, costs: CostConfig,

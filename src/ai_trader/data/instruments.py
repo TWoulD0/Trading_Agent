@@ -42,7 +42,10 @@ class MarketSession:
 METALS = MarketSession("metals", week_open_hour_ny=18, week_close_hour_ny=17,
                        daily_break_hour_ny=17)
 FX = MarketSession("fx", week_open_hour_ny=17, week_close_hour_ny=17, daily_break_hour_ny=None)
-SESSIONS: dict[str, MarketSession] = {s.name: s for s in (METALS, FX)}
+# XM cash indices and cash energies: the same hours as gold (checked on H1 bars, D-145).
+CASH_CFD = MarketSession("cash_cfd", week_open_hour_ny=18, week_close_hour_ny=17,
+                         daily_break_hour_ny=17)
+SESSIONS: dict[str, MarketSession] = {s.name: s for s in (METALS, FX, CASH_CFD)}
 
 
 def session_by_name(name: str) -> MarketSession:
@@ -59,6 +62,8 @@ def session_from_path(path: str) -> MarketSession:
         return METALS
     if parts and parts[0] == "forex":
         return FX
+    if "cash indices" in parts or "cash energies" in parts:
+        return CASH_CFD
     raise _fail(f"no known market session for symbol path {path!r}; add one after checking "
                 "the bars (fail closed)")
 
@@ -70,6 +75,9 @@ class Instrument:
     spread_uplift: float  # mean tick spread / MT5 bar spread (bar field is the minimum)
     uplift_evidence: str
     terminal_names: tuple[str, ...]  # names to try, in order, when none is given
+    # Adverse slippage per fill. 5 points is the frozen default (A-005). Raised where 5
+    # points is tiny next to the spread (D-146); never below 5.
+    slippage_points: float = 5.0
 
 
 INSTRUMENTS: dict[str, Instrument] = {
@@ -77,6 +85,17 @@ INSTRUMENTS: dict[str, Instrument] = {
                        ("GOLD", "GOLD#", "XAUUSD", "XAUUSD#")),
     "EURUSD": Instrument("EURUSD", FX, 1.28, "D-104 (M5b, one week of ticks, 2026-12)",
                          ("EURUSD", "EURUSD#")),
+    # M5f: one week of ticks each (2026-12-07..12), rounded up (D-146).
+    "SILVER": Instrument("SILVER", METALS, 1.17, "D-146 (M5f, one week of ticks, 2026-12)",
+                         ("SILVER",)),
+    "US500Cash": Instrument("US500Cash", CASH_CFD, 1.01,
+                            "D-146 (M5f, one week of ticks, 2026-12)", ("US500Cash",),
+                            slippage_points=20.0),
+    "US100Cash": Instrument("US100Cash", CASH_CFD, 1.01,
+                            "D-146 (M5f, one week of ticks, 2026-12)", ("US100Cash",),
+                            slippage_points=60.0),
+    "OILCash": Instrument("OILCash", CASH_CFD, 1.08,
+                          "D-146 (M5f, one week of ticks, 2026-12)", ("OILCash",)),
 }
 
 

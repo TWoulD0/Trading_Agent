@@ -59,9 +59,25 @@ FX_SAMPLE_CASES: tuple[Case, ...] = (
 )
 
 
+# Cash indices (M5f): contract size 1 and a 0.1-lot minimum. Smaller lots are not tradeable
+# and their margin is a few cents, where MT5's rounding to cents is over the tolerance.
+INDEX_SAMPLE_CASES: tuple[Case, ...] = (
+    Case(1, 0.1, 5030.00, 5031.00),
+    Case(-1, 0.1, 5030.00, 5031.00),
+    Case(1, 0.3, 2150.55, 2101.10),
+    Case(-1, 0.7, 2350.25, 2310.75),
+    Case(1, 0.5, 6900.00, 6900.01),
+    Case(-1, 1.0, 12000.00, 12050.00),
+    Case(1, 2.3, 25700.00, 25585.30),
+    Case(-1, 10.0, 4200.00, 4250.00),
+)
+
+
 def sample_cases_for(spec: SymbolSpec) -> tuple[Case, ...]:
-    """Cases at the symbol's price level: forex pairs or gold."""
-    return FX_SAMPLE_CASES if spec.calc_mode == CALC_MODE_FOREX else SAMPLE_CASES
+    """Cases at the symbol's price level and lot sizes: forex, cash index, or gold."""
+    if spec.calc_mode == CALC_MODE_FOREX:
+        return FX_SAMPLE_CASES
+    return INDEX_SAMPLE_CASES if spec.volume_min >= 0.1 else SAMPLE_CASES
 
 
 def sim_profit(case: Case, spec: SymbolSpec) -> float:

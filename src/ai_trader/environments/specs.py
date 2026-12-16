@@ -31,6 +31,7 @@ logger = logging.getLogger(__name__)
 
 # MT5 enum values (MetaTrader 5 docs, ENUM_SYMBOL_SWAP_MODE and ENUM_SYMBOL_CALC_MODE).
 SWAP_MODE_POINTS = 1
+SWAP_MODE_CURRENCY_MARGIN = 3  # money per lot and night, in the margin currency
 CALC_MODE_FOREX = 0
 CALC_MODE_CFDLEVERAGE = 4
 MODELLED_CALC_MODES = (CALC_MODE_FOREX, CALC_MODE_CFDLEVERAGE)
@@ -114,8 +115,23 @@ class SymbolSpec:
         return (self.swap_rollover3days - 1) % 7
 
 
+def _swap_as_points(raw: dict[str, Any]) -> tuple[float, float, int]:
+    """Swaps as points. Mode 3 (money per lot in the margin currency, used by the XM cash
+    indices and oil) is turned into the same money in points, for USD only (D-145)."""
+    long, short, mode = float(raw["swap_long"]), float(raw["swap_short"]), int(raw["swap_mode"])
+    if mode != SWAP_MODE_CURRENCY_MARGIN:
+        return long, short, mode
+    if str(raw["currency_margin"]) != "USD":
+        raise _fail("swap in the margin currency is modelled only for USD")
+    per_point = float(raw["point"]) * float(raw["trade_contract_size"])
+    if not per_point > 0:
+        raise _fail("point and contract size must be positive")
+    return long / per_point, short / per_point, SWAP_MODE_POINTS
+
+
 def symbol_spec_from_mapping(raw: dict[str, Any]) -> SymbolSpec:
     try:
+        swap_long, swap_short, swap_mode = _swap_as_points(raw)
         return SymbolSpec(
             name=str(raw["name"]),
             digits=int(raw["digits"]),
@@ -124,9 +140,9 @@ def symbol_spec_from_mapping(raw: dict[str, Any]) -> SymbolSpec:
             volume_min=float(raw["volume_min"]),
             volume_max=float(raw["volume_max"]),
             volume_step=float(raw["volume_step"]),
-            swap_long_points=float(raw["swap_long"]),
-            swap_short_points=float(raw["swap_short"]),
-            swap_mode=int(raw["swap_mode"]),
+            swap_long_points=swap_long,
+            swap_short_points=swap_short,
+            swap_mode=swap_mode,
             swap_rollover3days=int(raw["swap_rollover3days"]),
             calc_mode=int(raw["trade_calc_mode"]),
             tick_size=float(raw["trade_tick_size"]),
