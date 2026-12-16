@@ -14,6 +14,24 @@ Owner OK (2026-12-16 00:09 UTC): "go ahead", in answer to the request to fix the
   - Screen: all D-111 checks, plus two stricter ones because of the many trials: Sharpe ≥ the G2 floor for the logged count (**1.0** at 501–600 trials) and Deflated Sharpe Ratio ≥ 0.95 over all trials. The D-111 pass mark of 0.7 alone would be too easy now.
   - Sealed tests stay closed. If a rule passes, the next step is an owner decision, not a sealed test.
 
+- **D-152 Result: NO EDGE FOUND.** All 48 trials ran without errors; trials 498 → **546**. No rule family passes on any market. None would pass the old D-111 screen (0.7, no DSR) either. Every DSR is 0.000. Sealed tests not used.
+
+| Market | Best rule by VALIDATION Sharpe | VALIDATION Sharpe, old fee → new fee | Walk-forward Sharpe (new) | Buy-and-hold D1, VALIDATION / walk-forward (new) | Why it fails |
+|---|---|---|---:|---|---|
+| GOLD | D1 Donchian 55 (5 trades) | 0.58 → 0.79 | 0.09 | 0.47 / 0.18 | worse than buy-and-hold in walk-forward, 33% profitable folds, floor 1.0, DSR |
+| SILVER | D1 momentum 120 (29 trades) | −0.31 → −0.19 | −0.22 | 0.18 / −0.05 | loses money |
+| US500Cash | D1 momentum 250 (11 trades) | 0.29 → 0.46 | 0.07 | 1.06 / 0.41 | worse than buy-and-hold, 55% profitable folds, floor, DSR |
+| US100Cash | D1 momentum 250 (8 trades) | 0.57 → 0.73 | 0.30 | 1.07 / 0.59 | worse than buy-and-hold, floor, DSR |
+
+  - The fee fix mattered (D-149 was right): almost every result got better, and buy-and-hold on US500 and US100 is now slightly positive on TRAIN (Sharpe 0.07 and 0.21–0.25). It did not change any conclusion.
+  - On the two US indices **no rule passed the buy-and-hold check**: the family winners all did worse in walk-forward than simply holding. The profit there is the market going up, not the rules. Buy-and-hold is a control, not a finalist; its Sharpe on TRAIN was near zero.
+- **D-153 Recommendation (the owner decides): stop testing price-only rules on hourly to daily bars.** Six markets, 546 trials and 558 patterns per market gave the same answer. Each further try raises the bar and makes a lucky winner more likely. The only test that would be really new needs **new information** (for example news times, or 5- and 15-minute bars), with its own plan and budget fixed first. Shorter bars make the cost problem bigger, so the chance is small.
+
+### Risks / known limits
+- R-073 Today's swap percentage is still used for all years (D-151), so old years stay a little pessimistic for longs.
+- R-074 The managed rules (M5e, M5f) were not run again with the new fee. They hold at most 5 days, and their longs in old years were also charged too much. All 72 runs lost on TRAIN.
+- R-075 Slow rules make few trades (5–90 here for most), so each Sharpe is uncertain.
+
 ## 2026-12-16 — M5f: the same tests on other markets (local thread, Windows PC)
 
 The coordinator offered three options and recommended "same tests on other markets". The owner answered (2026-12-15 23:37 UTC): "we need to find the edge, i don't care how but we need to find out". The owner did not name an option; the coordinator chose this one. Order of work: EUR/USD first (data already on disk), then silver, US indices and oil (these need new read-only MT5 downloads, D-101).

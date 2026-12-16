@@ -66,6 +66,12 @@ NO EDGE FOUND (D-148). Lessons:
   while the index rose 76%. Reason: today's overnight fee was charged on old, much lower
   prices (D-149). Slow rules should be tested again after this is fixed.
 
+## Slow rules with the corrected overnight fee (added 2026-12-16)
+
+NO EDGE FOUND (D-152). The old fee was too high and the fix made almost every result better,
+but no rule passed. On US500 and US100 the winning rules did worse than simply holding the
+index. **Always compare with buy-and-hold:** a rule that earns less than holding adds nothing.
+
 ## What this means for M5e
 
 - Trade management changes **how** a trade ends (cut losers, keep winners). It cannot
